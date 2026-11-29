@@ -36,6 +36,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
       const listener = (_event, url) => callback(url);
       ipcRenderer.on('browser:open-url', listener);
       return () => ipcRenderer.removeListener('browser:open-url', listener);
+    },
+    onCopy: (callback) => {
+      const listener = (_event, payload) => callback(payload);
+      ipcRenderer.on('browser:copied', listener);
+      return () => ipcRenderer.removeListener('browser:copied', listener);
+    },
+    onSendShortcut: (callback) => {
+      const listener = () => callback();
+      ipcRenderer.on('browser:send-shortcut', listener);
+      return () => ipcRenderer.removeListener('browser:send-shortcut', listener);
     }
   }
 });

@@ -27,6 +27,7 @@ import { DeepBrain, FastBrain } from './engine/directorBrain';
 import { ImageBridge, VideoBridge } from './engine/llm';
 import { FightClub } from './components/fight/FightClub';
 import { StudioBrowser, STUDIO_BROWSER_SITES } from './components/browser/StudioBrowser';
+import { useSmartPaste } from './components/browser/useSmartPaste';
 import { DOCK_MAX_PUSH_RATIO, DOCK_MIN_RATIO, DOCK_SIDE_KEY, dockRatioFor, dockWidthPx, normalizeDockSide } from './engine/dockLayout';
 import { buildFightPrompt, buildFightScene, draftFromEditorShot, fighterNames } from './engine/fightPrompt';
 import { LocalAIEngine, generateChainDeltaPrompt, generatePromptText, magicEnhanceSubject, shotifyPrompt } from './engine/prompt';
@@ -254,6 +255,10 @@ export default function App() {
               return () => window.removeEventListener('resize', onResize);
           }, []);
           const browserDockPx = dockWidthPx({ open: browserPanelOpen, mode: browserPanelMode, ratio: browserPanelWidthRatio, winWidth });
+          useEffect(() => {
+              const offset = browserDockSide === 'right' && browserDockPx > 0 ? browserDockPx + 16 : 16;
+              document.documentElement.style.setProperty('--toast-right', `${offset}px`);
+          }, [browserDockSide, browserDockPx]);
           useEffect(() => { localStorage.setItem('mokha_browser_panel_mode', browserPanelMode); }, [browserPanelMode]);
           useEffect(() => { localStorage.setItem('mokha_browser_panel_width', String(browserPanelWidthRatio)); }, [browserPanelWidthRatio]);
           const [projects, setProjects] = useState(() => {
@@ -2429,6 +2434,18 @@ export default function App() {
                   if (textareaRef.current) textareaRef.current.focus();
               }, 60);
           };
+          const insertIntoEditorSubject = (text) => {
+              const incoming = String(text || '').trim();
+              if (!incoming) return null;
+              const previous = subject;
+              setSubject(() => {
+                  const current = String(previous || '').trim();
+                  return current ? `${current}\n${incoming}` : incoming;
+              });
+              if (projects.length > 0 && currentView !== 'editor') setCurrentView('editor');
+              return () => setSubject(previous);
+          };
+          const smartPaste = useSmartPaste({ addToast, fallbackInsert: insertIntoEditorSubject, shortcutEnabled: browserPanelOpen });
           const handleBrowserPanelModeChange = (mode) => {
               if (mode === 'half') {
                   setBrowserPanelMode('half');
@@ -6216,6 +6233,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                panelMode={browserPanelMode}
                                dockSide={browserDockSide}
                                onDockSideChange={setBrowserDockSide}
+                               smartPaste={smartPaste}
                                onPanelModeChange={handleBrowserPanelModeChange}
                                onSendToEditor={handleSendBrowserTextToEditor}
                                suspended={browserViewSuspended}

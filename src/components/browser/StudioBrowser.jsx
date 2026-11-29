@@ -33,6 +33,7 @@ export function StudioBrowser({
   panelMode = 'half',
   dockSide = 'right',
   onDockSideChange,
+  smartPaste,
   onPanelModeChange,
   onSendToEditor,
   suspended = false
@@ -319,7 +320,7 @@ export function StudioBrowser({
   }
 
   return (
-    <div className="flex flex-col h-full w-full min-h-0 bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark rounded-xl overflow-hidden shadow-sm">
+    <div data-smartpaste-ignore="true" className="flex flex-col h-full w-full min-h-0 bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark rounded-xl overflow-hidden shadow-sm">
       <div className="shrink-0 border-b border-border-light dark:border-border-dark bg-input-light/60 dark:bg-input-dark/40">
         <div className="flex flex-wrap items-center gap-2 px-3 py-2">
           <div className="flex items-center gap-1 shrink-0">
@@ -385,6 +386,11 @@ export function StudioBrowser({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {smartPaste && (
+              <button type="button" data-testid="send-to-field" onClick={() => smartPaste.sendToField()} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors" title="Send selected/copied text into the field you were typing in (Ctrl+Shift+V)">
+                <span className="inline-flex items-center gap-1"><Icon name="Send" size={12} />Send to field</span>
+              </button>
+            )}
             <button type="button" onClick={handleSendToEditor} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500/15 text-cyan-500 border border-cyan-500/30 hover:bg-cyan-500/25 transition-colors" title="Send selected/copied text to the editor">
               <span className="inline-flex items-center gap-1"><Icon name="Send" size={12} />Send to Editor</span>
             </button>
@@ -420,13 +426,36 @@ export function StudioBrowser({
           ))}
         </div>
 
-        <div className="px-3 pb-2 flex items-center justify-between gap-3">
-          <p className="text-[10px] text-textMuted-light dark:text-textMuted-dark truncate">
+        <div className="px-3 pb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          <p className="text-[10px] text-textMuted-light dark:text-textMuted-dark truncate min-w-0 flex-1">
             {isLoading ? 'Loading…' : title}
           </p>
-          <p className="text-[9px] text-textMuted-light dark:text-textMuted-dark shrink-0">
-            Select text → Send to Editor · or Paste Prompt into the site
-          </p>
+          {smartPaste ? (
+            <div className="flex items-center gap-2 shrink-0" data-testid="smart-paste-bar">
+              <span
+                data-testid="smart-paste-target"
+                className={`inline-flex items-center gap-1 max-w-[220px] truncate text-[10px] font-bold px-2 py-0.5 rounded-full border ${smartPaste.hasTarget ? 'border-emerald-500/40 text-emerald-500 bg-emerald-500/10' : 'border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark'}`}
+                title="Text you copy in the browser goes into this field"
+              >
+                <Icon name="Send" size={10} />
+                <span className="truncate">Target: {smartPaste.targetLabel}</span>
+              </span>
+              <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-textMuted-light dark:text-textMuted-dark cursor-pointer select-none" title="When on, anything you copy in the browser is pasted into the target field automatically (with Undo)">
+                <input
+                  type="checkbox"
+                  data-testid="smart-paste-auto"
+                  checked={!!smartPaste.auto}
+                  onChange={(e) => smartPaste.setAuto(e.target.checked)}
+                  className="accent-emerald-500"
+                />
+                Auto-paste
+              </label>
+            </div>
+          ) : (
+            <p className="text-[9px] text-textMuted-light dark:text-textMuted-dark shrink-0">
+              Select text → Send to Editor · or Paste Prompt into the site
+            </p>
+          )}
         </div>
       </div>
 

@@ -118,6 +118,22 @@ function wireStudioBrowserEvents(view) {
     }
     return { action: 'deny' };
   });
+  wc.on('before-input-event', (event, input) => {
+    const isSendShortcut = input.type === 'keyDown'
+      && (input.control || input.meta)
+      && input.shift
+      && !input.alt
+      && String(input.key || '').toLowerCase() === 'v';
+    if (!isSendShortcut) return;
+    event.preventDefault();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('browser:send-shortcut');
+    }
+  });
+}
+
+function isStudioBrowserSender(sender) {
+  return !!(studioBrowserView && !studioBrowserView.webContents.isDestroyed() && studioBrowserView.webContents === sender);
 }
 
 function ensureStudioBrowserView() {
@@ -128,6 +144,7 @@ function ensureStudioBrowserView() {
   studioBrowserView = new BrowserView({
     webPreferences: {
       partition: STUDIO_PARTITION,
+      preload: path.join(__dirname, 'browser-preload.js'),
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
@@ -457,6 +474,17 @@ ipcMain.handle('browser:paste-prompt', async (_event, text) => {
     return { success: false, error: error.message };
   }
   return { success: true };
+});
+ipcMain.on('browser:copied', (event, payload) => {
+  if (!isStudioBrowserSender(event.sender)) return;
+  if (!payload || typeof payload.text !== 'string' || !payload.text.trim()) return;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('browser:copied', {
+      text: payload.text.slice(0, 20000),
+      url: String(payload.url || ''),
+      title: String(payload.title || '')
+    });
+  }
 });
 ipcMain.handle('browser:get-state', async () => getStudioBrowserState());
 ipcMain.handle('browser:get-selection', async () => {
