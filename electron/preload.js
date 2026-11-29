@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     pastePrompt: (text) => ipcRenderer.invoke('browser:paste-prompt', text),
     getState: () => ipcRenderer.invoke('browser:get-state'),
     getSelection: () => ipcRenderer.invoke('browser:get-selection'),
+    readResult: () => ipcRenderer.invoke('browser:read-result'),
     onState: (callback) => {
       const listener = (_event, state) => callback(state);
       ipcRenderer.on('browser:state', listener);
@@ -56,6 +57,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
       const listener = () => callback();
       ipcRenderer.on('browser:send-shortcut', listener);
       return () => ipcRenderer.removeListener('browser:send-shortcut', listener);
+    },
+    onPullShortcut: (callback) => {
+      const listener = () => callback();
+      ipcRenderer.on('browser:pull-shortcut', listener);
+      return () => ipcRenderer.removeListener('browser:pull-shortcut', listener);
+    },
+    onPasteShortcut: (callback) => {
+      const listener = () => callback();
+      ipcRenderer.on('browser:paste-shortcut', listener);
+      return () => ipcRenderer.removeListener('browser:paste-shortcut', listener);
     }
   }
 });

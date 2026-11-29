@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const isDev = require('electron-is-dev');
 const { buildFillScript } = require('./fill-prompt');
+const { buildReadScript } = require('./read-result');
 
 let mainWindow;
 let splashWindow;
@@ -170,15 +171,16 @@ function wireStudioTabEvents(tab) {
   });
   wc.on('context-menu', (_event, params) => showStudioContextMenu(tab, params));
   wc.on('before-input-event', (event, input) => {
-    const isSendShortcut = input.type === 'keyDown'
-      && (input.control || input.meta)
-      && input.shift
-      && !input.alt
-      && String(input.key || '').toLowerCase() === 'v';
-    if (!isSendShortcut) return;
+    if (input.type !== 'keyDown' || !(input.control || input.meta) || !input.shift || input.alt) return;
+    const channel = {
+      v: 'browser:send-shortcut',
+      l: 'browser:pull-shortcut',
+      p: 'browser:paste-shortcut'
+    }[String(input.key || '').toLowerCase()];
+    if (!channel) return;
     event.preventDefault();
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('browser:send-shortcut');
+      mainWindow.webContents.send(channel);
     }
   });
 }
@@ -725,6 +727,21 @@ ipcMain.handle('browser:get-selection', async () => {
     return { success: true, text: String(text || '') };
   } catch (error) {
     return { success: false, text: '', error: (error && error.message) || String(error) };
+  }
+});
+
+ipcMain.handle('browser:read-result', async () => {
+  const view = ensureStudioBrowserView();
+  try {
+    const result = await view.webContents.executeJavaScript(buildReadScript(), true);
+    return {
+      success: !!(result && result.ok && result.text),
+      text: String((result && result.text) || ''),
+      source: (result && result.source) || 'none',
+      generating: !!(result && result.generating)
+    };
+  } catch (error) {
+    return { success: false, text: '', source: 'none', generating: false, error: (error && error.message) || String(error) };
   }
 });
 

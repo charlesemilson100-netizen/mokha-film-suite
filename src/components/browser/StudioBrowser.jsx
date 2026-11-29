@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui/Icon';
 import { CAPTURE_TARGETS, canCapture } from '../../engine/capture';
+import { REFINE_ACTIONS, buildRefineRequest, cleanReply, waitForStableReply } from '../../engine/refine';
+import { loadAssistPrefs, pickSecondSite, saveAssistPrefs } from '../../engine/assistPrefs';
+import { applyCast, buildCastBlock, estimateTokens, loadCastPrefs, resolveCast, saveCastPrefs } from '../../engine/castContext';
 import { describeSendResult, loadSendBackPrefs, matchSite, rememberSite, saveSendBackPrefs } from '../../engine/sendBack';
 import {
   MAX_TABS,
@@ -19,6 +22,13 @@ import {
   withRecentLink,
   withTabs
 } from '../../engine/browserTabs';
+
+const RESULT_SOURCE_LABEL = {
+  selection: 'your selection',
+  assistant: 'the latest AI reply',
+  block: 'the last text block on the page',
+  clipboard: 'your clipboard'
+};
 
 export const STUDIO_BROWSER_SITES = [
   { id: 'higgsfield', label: 'Higgsfield', url: 'https://higgsfield.ai/' },
@@ -53,6 +63,12 @@ export function StudioBrowser({
   seedNonce,
   seedReuse = true,
   seedFill = '',
+  seedRefine = '',
+  characters = [],
+  locations = [],
+  getRefineSource,
+  getPreviousShot,
+  onApplyResult,
   projectId,
   memory,
   onMemoryChange,
@@ -78,6 +94,19 @@ export function StudioBrowser({
   const [showLinks, setShowLinks] = useState(false);
   const [capture, setCapture] = useState(null);
   const [sendPrefs, setSendPrefs] = useState(() => loadSendBackPrefs());
+  const [assistPrefs, setAssistPrefs] = useState(() => loadAssistPrefs(STUDIO_BROWSER_SITES));
+  const assistPrefsRef = useRef(assistPrefs);
+  assistPrefsRef.current = assistPrefs;
+  const watchTokenRef = useRef(0);
+  const [castPrefs, setCastPrefs] = useState(() => loadCastPrefs());
+  const [castExcluded, setCastExcluded] = useState([]);
+  const [result, setResult] = useState(null);
+  const [pulling, setPulling] = useState(false);
+  const [waitingReply, setWaitingReply] = useState(false);
+  const [customRefine, setCustomRefine] = useState(null);
+  const waitTokenRef = useRef(0);
+  const castRef = useRef(null);
+  const watchReplyRef = useRef(null);
   const openCaptureRef = useRef(null);
   const projectIdRef = useRef(projectId);
   const memoryRef = useRef(memory);
@@ -94,12 +123,30 @@ export function StudioBrowser({
   const [isLoading, setIsLoading] = useState(false);
   const [lastPrompt, setLastPrompt] = useState(seedPrompt || '');
 
-  const notify = useCallback((message, type = 'success') => {
-    if (typeof onToast === 'function') onToast(message, type);
+  const notify = useCallback((message, type = 'success', options) => {
+    if (typeof onToast === 'function') onToast(message, type, options);
   }, [onToast]);
 
   const sendPrefsRef = useRef(sendPrefs);
   sendPrefsRef.current = sendPrefs;
+  castRef.current = { characters, locations, excluded: castExcluded, placement: castPrefs.placement };
+
+  const composeOutgoing = (text) => {
+    const cast = castRef.current;
+    if (!cast || cast.placement === 'off') return { text, attached: [] };
+    const items = resolveCast(text, cast).filter((item) => !cast.excluded.includes(item.key));
+    const block = buildCastBlock(items, cast, cast.excluded);
+    return { text: applyCast(text, block, cast.placement), attached: block ? items : [] };
+  };
+
+  const updateCastPrefs = (patch) => {
+    const next = { ...castPrefs, ...patch };
+    setCastPrefs(next);
+    saveCastPrefs(next);
+  };
+  const toggleCastItem = (key) => {
+    setCastExcluded((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
 
   const updateSendPrefs = (patch) => {
     const next = { ...sendPrefs, ...patch };
@@ -117,21 +164,151 @@ export function StudioBrowser({
     await new Promise((resolve) => setTimeout(resolve, 400));
   }, [api]);
 
-  const sendPromptNow = useCallback(async (text, { retries = 0 } = {}) => {
+  const sendPromptNow = useCallback(async (text, { retries = 0, raw = false, forceSubmit = false, forceMode = null, quiet = false } = {}) => {
     if (!api) return null;
     const prefs = sendPrefsRef.current;
+    const composed = raw ? { text, attached: [] } : composeOutgoing(text);
     let result = null;
     for (let attempt = 0; attempt <= retries; attempt += 1) {
-      result = await api.pastePrompt({ text, mode: prefs.mode, submit: prefs.submit });
+      result = await api.pastePrompt({ text: composed.text, mode: forceMode || prefs.mode, submit: forceSubmit || prefs.submit });
       if (result && (result.success || result.error !== 'no-input')) break;
       await new Promise((resolve) => setTimeout(resolve, 700));
     }
     const state = await api.getState();
     const site = state ? matchSite(state.url, STUDIO_BROWSER_SITES) : null;
     const info = describeSendResult(result, site ? site.label : 'the page');
-    notify(info.message, info.type === 'info' ? 'success' : info.type);
+    const castNote = composed.attached.length && result && result.success ? ` (with cast: ${composed.attached.map((item) => item.name).join(', ')})` : '';
+    if (!quiet || !(result && result.success)) notify(info.message + castNote, info.type === 'info' ? 'success' : info.type);
+    if (!raw && result && result.success && typeof watchReplyRef.current === 'function') watchReplyRef.current();
     return result;
   }, [api, notify]);
+
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const pullResult = useCallback(async () => {
+    if (!api || typeof api.readResult !== 'function') {
+      notify('Pull result needs the desktop app', 'error');
+      return null;
+    }
+    setPulling(true);
+    try {
+      const read = await api.readResult();
+      let text = String((read && read.text) || '');
+      let source = (read && read.source) || 'none';
+      if (text && source !== 'selection') text = cleanReply(text);
+      if (!text) {
+        try {
+          text = String((await navigator.clipboard.readText()) || '').trim();
+        } catch (_) {
+          text = '';
+        }
+        if (text) {
+          source = 'clipboard';
+          notify('No reply found on the page — using your clipboard instead', 'info');
+        }
+      }
+      if (!text) {
+        notify('No reply found. Select the text on the page (or copy it), then click Pull result', 'error');
+        return null;
+      }
+      const found = { text, source, generating: !!(read && read.generating) };
+      setResult(found);
+      if (found.generating) notify('The site is still writing — pull again when it finishes', 'warning');
+      return found;
+    } finally {
+      setPulling(false);
+    }
+  }, [api, notify]);
+
+  const castBlockFor = (text) => {
+    const cast = castRef.current;
+    const items = resolveCast(text, cast).filter((item) => !cast.excluded.includes(item.key));
+    return buildCastBlock(items, cast, cast.excluded);
+  };
+
+  const runRefine = useCallback(async (actionId, customText = '') => {
+    if (!api || typeof api.readResult !== 'function') {
+      notify('AI refine needs the desktop app', 'error');
+      return;
+    }
+    const source = String((typeof getRefineSource === 'function' ? getRefineSource() : '') || '').trim();
+    if (!source) {
+      notify('Write or build a prompt in the editor first', 'error');
+      return;
+    }
+    const castBlock = castBlockFor(source);
+    const previous = typeof getPreviousShot === 'function' ? String(getPreviousShot() || '') : '';
+    const request = buildRefineRequest(actionId, source, { castBlock, custom: customText, previous });
+    if (!request) {
+      notify(actionId === 'continue' ? 'There is no previous shot to continue from yet' : actionId === 'cast' ? 'No characters or locations are mentioned in this prompt — mention one with @ first' : 'Type an instruction first', 'error');
+      return;
+    }
+    const token = ++waitTokenRef.current;
+    watchTokenRef.current += 1;
+    setResult(null);
+    setWaitingReply(true);
+    try {
+      const beforeRead = await api.readResult().catch(() => null);
+      const beforeText = beforeRead && beforeRead.source !== 'selection' ? String(beforeRead.text || '') : '';
+      const sent = await sendPromptNow(request, { raw: true, forceSubmit: true, forceMode: 'replace', retries: 3, quiet: true });
+      if (!sent || !sent.success) return;
+      notify('Refine request sent — waiting for the reply…', 'info');
+      const reply = await waitForStableReply(() => api.readResult(), {
+        beforeText,
+        isActive: () => token === waitTokenRef.current
+      });
+      if (token !== waitTokenRef.current) return;
+      if (reply) {
+        setResult({ text: cleanReply(reply), source: 'assistant', generating: false });
+        notify('Reply ready — review it below', 'success');
+        return;
+      }
+      notify('Still waiting on the site — click Pull result when the reply is done', 'warning');
+    } finally {
+      if (token === waitTokenRef.current) setWaitingReply(false);
+    }
+  }, [api, notify, getRefineSource, getPreviousShot, sendPromptNow]);
+
+  const watchReply = useCallback(async () => {
+    if (!api || typeof api.readResult !== 'function' || !assistPrefsRef.current.replyToast) return;
+    const token = ++watchTokenRef.current;
+    const before = await api.readResult().catch(() => null);
+    const beforeText = before && before.source !== 'selection' ? String(before.text || '') : '';
+    const reply = await waitForStableReply(() => api.readResult(), {
+      beforeText,
+      intervalMs: 2000,
+      timeoutMs: 120000,
+      isActive: () => token === watchTokenRef.current && assistPrefsRef.current.replyToast
+    });
+    if (!reply || token !== watchTokenRef.current) return;
+    notify('The AI finished replying', 'success', {
+      action: { label: 'Pull result', onClick: () => { pullResult(); } }
+    });
+  }, [api, notify, pullResult]);
+  watchReplyRef.current = watchReply;
+
+  const updateAssistPrefs = (patch) => {
+    const next = { ...assistPrefs, ...patch };
+    setAssistPrefs(next);
+    saveAssistPrefs(next);
+    if (patch.replyToast === false) watchTokenRef.current += 1;
+  };
+
+  const stopWaiting = () => {
+    waitTokenRef.current += 1;
+    setWaitingReply(false);
+  };
+
+  const applyResult = (mode) => {
+    if (!result || typeof onApplyResult !== 'function') return;
+    if (onApplyResult(result.text, mode)) setResult(null);
+  };
+
+  const saveResultToLibrary = () => {
+    if (!result || typeof onCapture !== 'function') return;
+    const ok = onCapture('prompt', { text: result.text, title: '', url: currentUrl });
+    if (ok) setResult(null);
+  };
 
   const readPrompt = useCallback(() => {
     const fromProp = typeof getPromptText === 'function' ? getPromptText() : '';
@@ -211,6 +388,28 @@ export function StudioBrowser({
     }
   }, [api, notify]);
 
+  const sendToBoth = useCallback(async () => {
+    const text = readPrompt();
+    if (!text) {
+      notify('No prompt to send — build one in the editor first', 'error');
+      return;
+    }
+    const state = await api.getState();
+    const second = pickSecondSite(STUDIO_BROWSER_SITES, assistPrefsRef.current.secondSite, state && state.url, matchSite);
+    if (!second) {
+      notify('Pick a second site that is different from this tab', 'error');
+      return;
+    }
+    setLastPrompt(text);
+    const first = await sendPromptNow(text);
+    if (!first || !first.success) return;
+    await openUrlSmart(second.url, { reuse: true });
+    await waitForActivePage();
+    await sendPromptNow(text, { retries: 8 });
+    notify(`Sent to both — switch tabs to compare the replies`, 'success');
+  }, [api, notify, readPrompt, sendPromptNow, openUrlSmart, waitForActivePage]);
+
+
   useEffect(() => {
     if (seedPrompt) setLastPrompt(seedPrompt);
   }, [seedPrompt]);
@@ -247,6 +446,10 @@ export function StudioBrowser({
         await waitForActivePage();
         await sendPromptNow(seedFill, { retries: 8 });
       }
+      if (seedRefine) {
+        await waitForActivePage();
+        await runRefine(seedRefine);
+      }
     })().catch((err) => {
       if (!isAbortError(err)) notify('Navigation failed', 'error');
     });
@@ -281,6 +484,11 @@ export function StudioBrowser({
         await waitForActivePage();
         if (cancelled) return;
         await sendPromptNow(seedFill, { retries: 8 });
+      }
+      if (seedUrl && seedRefine) {
+        await waitForActivePage();
+        if (cancelled) return;
+        await runRefine(seedRefine);
       }
       if (cancelled) return;
       try {
@@ -370,6 +578,9 @@ export function StudioBrowser({
 
   const activeTab = tabs.find((tab) => tab.id === activeTabId) || null;
   const currentUrl = (activeTab && activeTab.url) || '';
+  const castSource = [readPrompt(), typeof getRefineSource === 'function' ? getRefineSource() : ''].filter(Boolean).join('\n');
+  const castItems = resolveCast(castSource, { characters, locations });
+  const castTokens = estimateTokens(buildCastBlock(castItems, { characters, locations }, castExcluded));
   const currentlyPinned = isPinned(pins, currentUrl);
   const activePinId = (pins.find((pin) => sameSite(pin.url, currentUrl)) || {}).id || null;
   const recentLinks = normalizeMemory(memory).recentLinks;
@@ -437,6 +648,21 @@ export function StudioBrowser({
     }
     await sendPromptNow(text);
   };
+
+  const shortcutRef = useRef({});
+  shortcutRef.current = { pull: pullResult, paste: () => (assistPrefs.secondSite ? sendToBoth() : handlePastePrompt()) };
+  useEffect(() => {
+    const onWindowPull = () => shortcutRef.current.pull();
+    window.addEventListener('mokha:pull-result', onWindowPull);
+    const unsubs = [];
+    if (api && typeof api.onPullShortcut === 'function') unsubs.push(api.onPullShortcut(() => shortcutRef.current.pull()));
+    if (api && typeof api.onPasteShortcut === 'function') unsubs.push(api.onPasteShortcut(() => shortcutRef.current.paste()));
+    return () => {
+      window.removeEventListener('mokha:pull-result', onWindowPull);
+      unsubs.forEach((off) => { if (typeof off === 'function') off(); });
+    };
+  }, [api]);
+
 
   const handleCopyPrompt = async () => {
     const text = readPrompt();
@@ -601,9 +827,14 @@ export function StudioBrowser({
             <button type="button" onClick={handleCopyPrompt} className="px-3 py-1.5 rounded-lg text-xs font-bold border border-border-light dark:border-border-dark hover:border-primary/40 transition-colors" title="Copy current prompt">
               Copy
             </button>
-            <button type="button" onClick={handlePastePrompt} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-accent/15 text-accent border border-accent/30 hover:bg-accent/25 transition-colors" title="Paste prompt into the focused field on the page">
+            <button type="button" onClick={handlePastePrompt} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-accent/15 text-accent border border-accent/30 hover:bg-accent/25 transition-colors" title="Paste prompt into the focused field on the page (Ctrl+Shift+P)">
               Paste Prompt
             </button>
+            {assistPrefs.secondSite && (
+              <button type="button" data-testid="send-both" onClick={sendToBoth} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-violet-500/15 text-violet-400 border border-violet-500/30 hover:bg-violet-500/25 transition-colors" title="Send the prompt here and to your second site, then compare the replies">
+                Send to both
+              </button>
+            )}
             <button type="button" onClick={onClose} className="p-2 rounded-lg border border-border-light dark:border-border-dark hover:text-red-400 transition-colors" title="Close Studio Browser">
               <Icon name="X" size={14} />
             </button>
@@ -689,6 +920,128 @@ export function StudioBrowser({
           </button>
         </div>
 
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2" data-testid="ai-row">
+          <span className="text-[9px] font-black uppercase tracking-widest text-textMuted-light dark:text-textMuted-dark shrink-0">
+            AI assist
+          </span>
+          <button
+            type="button"
+            data-testid="pull-result"
+            onClick={pullResult}
+            disabled={pulling}
+            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-500 text-[10px] font-bold hover:bg-emerald-500/20 transition-colors disabled:opacity-50"
+            title="Bring the AI's latest reply (or your selection) back into the editor (Ctrl+Shift+L)"
+          >
+            <Icon name="Sparkles" size={10} />{pulling ? 'Reading…' : 'Pull result'}
+          </button>
+          {REFINE_ACTIONS.map((action) => (
+            <button
+              key={action.id}
+              type="button"
+              data-testid="refine-chip"
+              data-action={action.id}
+              disabled={waitingReply}
+              onClick={() => (action.custom ? setCustomRefine((v) => (v === null ? '' : null)) : runRefine(action.id))}
+              className="shrink-0 px-2.5 py-1 rounded-full border border-cyan-500/30 text-cyan-500 text-[10px] font-bold hover:bg-cyan-500/10 transition-colors disabled:opacity-40"
+              title={action.custom ? 'Write your own instruction for the AI' : action.instruction}
+            >
+              {action.label}
+            </button>
+          ))}
+          {waitingReply && (
+            <span data-testid="refine-waiting" className="shrink-0 inline-flex items-center gap-1.5 text-[10px] font-bold text-amber-500">
+              <Icon name="RefreshCw" size={10} className="animate-spin" />Waiting for the reply…
+              <button type="button" onClick={stopWaiting} className="underline hover:text-amber-400">Stop</button>
+            </span>
+          )}
+        </div>
+
+        {customRefine !== null && (
+          <div className="px-3 pb-2" data-testid="custom-refine-row">
+            <div className="flex items-center gap-2">
+              <input
+                data-testid="custom-refine-input"
+                autoFocus
+                value={customRefine}
+                onChange={(e) => setCustomRefine(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && customRefine.trim()) { runRefine('custom', customRefine); setCustomRefine(null); }
+                  if (e.key === 'Escape') setCustomRefine(null);
+                }}
+                placeholder="e.g. Make it feel like a 1970s thriller"
+                className="flex-1 min-w-0 bg-base-light dark:bg-base-dark border border-border-light dark:border-border-dark rounded-lg px-2 py-1 text-xs outline-none focus:border-cyan-500"
+              />
+              <button type="button" data-testid="custom-refine-run" disabled={!customRefine.trim()} onClick={() => { runRefine('custom', customRefine); setCustomRefine(null); }} className="px-2.5 py-1 rounded-lg text-xs font-bold bg-cyan-500/15 text-cyan-500 border border-cyan-500/30 disabled:opacity-40">Refine</button>
+              <button type="button" onClick={() => setCustomRefine(null)} className="p-1 text-textMuted-light dark:text-textMuted-dark hover:text-red-400" title="Cancel"><Icon name="X" size={12} /></button>
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2" data-testid="cast-row">
+          <span className="text-[9px] font-black uppercase tracking-widest text-textMuted-light dark:text-textMuted-dark shrink-0" title="Characters and locations sent along with your prompt so the AI keeps them consistent">
+            Cast
+          </span>
+          {castItems.length === 0 ? (
+            <span className="shrink-0 text-[10px] text-textMuted-light dark:text-textMuted-dark">None mentioned — use @ in the editor</span>
+          ) : (
+            castItems.map((item) => {
+              const off = castExcluded.includes(item.key) || castPrefs.placement === 'off';
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  data-testid="cast-chip"
+                  data-active={off ? 'false' : 'true'}
+                  onClick={() => toggleCastItem(item.key)}
+                  className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold transition-colors ${off ? 'border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark line-through opacity-60' : item.type === 'location' ? 'border-amber-500/40 text-amber-500 bg-amber-500/10' : 'border-violet-500/40 text-violet-400 bg-violet-500/10'}`}
+                  title={`${item.covered ? 'Already described in the prompt' : item.reason === 'always' ? 'Always sent' : 'Mentioned in the prompt'} — click to ${off ? 'include' : 'leave out'}`}
+                >
+                  {item.name}{item.covered ? ' ✓' : ''}
+                </button>
+              );
+            })
+          )}
+          {castItems.length > 0 && castPrefs.placement !== 'off' && (
+            <span data-testid="cast-tokens" className="shrink-0 text-[10px] font-mono text-textMuted-light dark:text-textMuted-dark">~{castTokens} tokens</span>
+          )}
+          <select
+            data-testid="cast-placement"
+            value={castPrefs.placement}
+            onChange={(e) => updateCastPrefs({ placement: e.target.value })}
+            className="shrink-0 bg-base-light dark:bg-base-dark border border-border-light dark:border-border-dark rounded-full px-2 py-0.5 text-[10px] font-bold outline-none"
+            title="Where the cast notes go when you send a prompt"
+          >
+            <option value="append">Cast after prompt</option>
+            <option value="prepend">Cast before prompt</option>
+            <option value="off">Don't send cast</option>
+          </select>
+        </div>
+
+        {result && (
+          <div className="px-3 pb-2" data-testid="result-card">
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-black uppercase tracking-widest text-emerald-500">
+                  From {RESULT_SOURCE_LABEL[result.source] || 'the page'}{result.generating ? ' (still writing)' : ''}
+                </span>
+                <button type="button" onClick={() => setResult(null)} className="p-1 text-textMuted-light dark:text-textMuted-dark hover:text-red-400" title="Dismiss"><Icon name="X" size={12} /></button>
+              </div>
+              <textarea
+                data-testid="result-text"
+                value={result.text}
+                onChange={(e) => setResult((prev) => ({ ...prev, text: e.target.value }))}
+                rows={4}
+                className="w-full bg-base-light dark:bg-base-dark border border-border-light dark:border-border-dark rounded-lg px-2 py-1.5 text-xs outline-none resize-y custom-scrollbar focus:border-emerald-500"
+              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button type="button" data-testid="result-replace" onClick={() => applyResult('replace')} className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-500/20 text-emerald-500 border border-emerald-500/40 hover:bg-emerald-500/30 transition-colors">Replace shot prompt</button>
+                <button type="button" data-testid="result-insert" onClick={() => applyResult('insert')} className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-border-light dark:border-border-dark hover:border-emerald-500/40 hover:text-emerald-500 transition-colors">Insert below</button>
+                <button type="button" data-testid="result-save" onClick={saveResultToLibrary} className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-border-light dark:border-border-dark hover:border-amber-500/40 hover:text-amber-500 transition-colors">Save to Prompt Library</button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="px-3 pb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <p className="text-[10px] text-textMuted-light dark:text-textMuted-dark truncate min-w-0 flex-1">
             {isLoading ? 'Loading…' : title}
@@ -717,6 +1070,22 @@ export function StudioBrowser({
               <input type="checkbox" data-testid="sendback-submit" checked={sendPrefs.submit} onChange={(e) => updateSendPrefs({ submit: e.target.checked })} className="accent-cyan-500" />
               Auto-submit
             </label>
+            <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-textMuted-light dark:text-textMuted-dark cursor-pointer select-none" title="Show a toast with a Pull button when the AI finishes replying">
+              <input type="checkbox" data-testid="reply-toast" checked={assistPrefs.replyToast} onChange={(e) => updateAssistPrefs({ replyToast: e.target.checked })} className="accent-cyan-500" />
+              Reply toast
+            </label>
+            <select
+              data-testid="second-site"
+              value={assistPrefs.secondSite}
+              onChange={(e) => updateAssistPrefs({ secondSite: e.target.value })}
+              className="bg-base-light dark:bg-base-dark border border-border-light dark:border-border-dark rounded-full px-2 py-0.5 text-[10px] font-bold outline-none"
+              title="Also send the prompt to a second AI site so you can compare replies"
+            >
+              <option value="">One site</option>
+              {STUDIO_BROWSER_SITES.filter((site) => site.url && !/higgsfield/i.test(site.url)).map((site) => (
+                <option key={site.id} value={site.url}>+ {site.label}</option>
+              ))}
+            </select>
           </div>
           {smartPaste ? (
             <div className="flex items-center gap-2 shrink-0" data-testid="smart-paste-bar">
