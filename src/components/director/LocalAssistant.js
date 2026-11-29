@@ -4,6 +4,7 @@ import { Icon } from '../ui/Icon';
 import { agentDispatch, getProactiveSuggestion, parseIntentChain, resolveContext } from '../../engine/command';
 import { LLMBridge, runChain } from '../../engine/llm';
 import { DIRECTOR_PROFILE_KEY, PROFILE_QUESTIONS, buildProfileContext, buildSnapshot, loadAgentMemory, loadDirectorProfile, saveAgentMemory, saveDirectorProfile } from '../../engine/memory';
+import { loadUserName, saveUserName } from '../../engine/userProfile';
 import { buildProjectSnapshot } from '../../engine/snapshot';
 
 export const LocalAssistant = ({ currentView, activeInputTab, setShowStoryEngineModal, setShowPromptLibraryModal, appActions, videoSettings: videoSettingsProp, saveVideoSettings: saveVideoSettingsProp, imageSettings: imageSettingsProp, saveImageSettings: saveImageSettingsProp, brainMode, deepBrainEngineRef, onOpenLink }) => {
@@ -67,6 +68,7 @@ export const LocalAssistant = ({ currentView, activeInputTab, setShowStoryEngine
                 } else {
                     // Interview complete — save profile
                     const profile = { ...newAnswers, createdAt: new Date().toLocaleDateString() };
+                    if (profile.name) saveUserName(profile.name);
                     saveDirectorProfile(profile);
                     setDirectorProfile(profile);
                     setProfileInterview(null);
@@ -624,15 +626,25 @@ export const LocalAssistant = ({ currentView, activeInputTab, setShowStoryEngine
 
                     // New user — no profile yet → start interview
                     if (!profile) {
-                        setMessages([{ sender: 'bot', text: `Hey! I'm MOKHA — your AI director assistant. 🎬\n\nBefore we start, I'd love to get to know you a little so I can give you better, more personal advice.\n\nThis will only take a minute. Ready?` }]);
+                        const knownName = loadUserName();
+                        const intro = knownName
+                            ? `Hey ${knownName}! I'm MOKHA — your AI director assistant. 🎬\n\nLet me ask a few quick questions so I can give you better, more personal advice.`
+                            : `Hey! I'm MOKHA — your AI director assistant. 🎬\n\nBefore we start, I'd love to get to know you a little so I can give you better, more personal advice.\n\nThis will only take a minute. Ready?`;
+                        setMessages([{ sender: 'bot', text: intro }]);
                         setTimeout(() => {
-                            setMessages(prev => [...prev, { sender: 'bot', text: PROFILE_QUESTIONS[0].q }]);
-                            setProfileInterview({ step: 0, answers: {} });
+                            if (knownName) {
+                                const levelQuestion = PROFILE_QUESTIONS[1].q;
+                                setMessages(prev => [...prev, { sender: 'bot', text: typeof levelQuestion === 'function' ? levelQuestion(knownName, { name: knownName }) : levelQuestion }]);
+                                setProfileInterview({ step: 1, answers: { name: knownName } });
+                            } else {
+                                setMessages(prev => [...prev, { sender: 'bot', text: PROFILE_QUESTIONS[0].q }]);
+                                setProfileInterview({ step: 0, answers: {} });
+                            }
                         }, 1200);
                         return;
                     }
 
-                    const name = profile.name || 'Director';
+                    const name = loadUserName() || profile.name || 'Director';
                     let g;
                     if (returning) {
                         g = `Welcome back, ${name}! 👋\n\nLast session: ${mem.lastSeen}\nProject: ${mem.lastProject}${mem.lastDirector ? `\nStyle: ${mem.lastDirector}` : ''}${mem.lastMood ? `\nMood: ${mem.lastMood}` : ''}\n\nContinue where you left off? Say "yes" or tell me what to do.`;

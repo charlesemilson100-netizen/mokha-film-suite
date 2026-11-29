@@ -7,7 +7,18 @@ export const saveAgentMemory = (data) => { try { localStorage.setItem(SESSION_ME
 // ── Director Profile System ──────────────────────────────────────────
         export const DIRECTOR_PROFILE_KEY = 'mokha_director_profile';
 
-export const loadDirectorProfile = () => { try { return JSON.parse(localStorage.getItem(DIRECTOR_PROFILE_KEY) || 'null'); } catch { return null; } };
+export const USER_NAME_KEY = 'mokha_user_name';
+
+const readUserName = () => { try { return (localStorage.getItem(USER_NAME_KEY) || '').trim(); } catch { return ''; } };
+
+export const loadDirectorProfile = () => {
+            try {
+                const profile = JSON.parse(localStorage.getItem(DIRECTOR_PROFILE_KEY) || 'null');
+                if (!profile) return null;
+                const userName = readUserName();
+                return userName ? { ...profile, name: userName } : profile;
+            } catch { return null; }
+        };
 
 export const saveDirectorProfile = (profile) => { try { localStorage.setItem(DIRECTOR_PROFILE_KEY, JSON.stringify(profile)); } catch {} };
 
@@ -23,7 +34,10 @@ export const saveDirectorProfile = (profile) => { try { localStorage.setItem(DIR
 
 // Build a personalized system context string from the profile
         export const buildProfileContext = (profile) => {
-            if (!profile || !profile.name) return '';
+            if (!profile || !profile.name) {
+                const userName = readUserName();
+                return userName ? `The user's name is ${userName}. Address them by name (${userName}) when appropriate. Be warm, personal, and encouraging.` : '';
+            }
             return `The user's name is ${profile.name}. They are a ${profile.level || 'filmmaker'} with ${profile.aiExp || 'some'} AI tool experience. Their favorite genres: ${profile.genre || 'various'}. Their goal: ${profile.goal || 'to create great films'}. Inspired by: ${profile.inspiration || 'great cinema'}. Always address them by name (${profile.name}) when appropriate. Be warm, personal, and encouraging.`;
         };
 

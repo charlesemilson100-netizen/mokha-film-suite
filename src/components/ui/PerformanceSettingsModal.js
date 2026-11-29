@@ -3,8 +3,10 @@ import { Icon } from './Icon';
 import { APP_VERSION } from '../../data/version';
 import { DeepBrain } from '../../engine/directorBrain';
 
-export const PerformanceSettingsModal = ({ settings, onSave, onClose, isLlmReady, onUnloadLLM, brainMode, deepBrainLoadingProgress, deepBrainModelId, setDeepBrainModelId, onBrainModeChange, updateAvailable, onOpenLink }) => {
+export const PerformanceSettingsModal = ({ settings, onSave, onClose, isLlmReady, onUnloadLLM, brainMode, deepBrainLoadingProgress, deepBrainModelId, setDeepBrainModelId, onBrainModeChange, updateAvailable, onOpenLink, userName = '', greetingTips = true, onProfileSave }) => {
             const [local, setLocal] = React.useState({ ...settings });
+            const [profileName, setProfileName] = React.useState(userName);
+            const [profileTips, setProfileTips] = React.useState(greetingTips);
             const [gpuInfo, setGpuInfo] = React.useState('Detecting...');
             const maxThreads = navigator.hardwareConcurrency || 8;
 
@@ -33,6 +35,7 @@ export const PerformanceSettingsModal = ({ settings, onSave, onClose, isLlmReady
                 localStorage.setItem('perf_vram_limit', local.vramLimit);
                 localStorage.setItem('perf_render_quality', local.renderQuality);
                 localStorage.setItem('perf_auto_optimize', local.autoOptimize);
+                if (onProfileSave) onProfileSave({ name: profileName, tips: profileTips });
                 onSave(local);
                 onClose();
             };
@@ -57,6 +60,35 @@ export const PerformanceSettingsModal = ({ settings, onSave, onClose, isLlmReady
 
                         {/* Body */}
                         <div className="px-5 py-5">
+                            {onProfileSave && (
+                                <div className="mb-6 pb-5 border-b border-border-light dark:border-border-dark" data-testid="settings-profile">
+                                    <div className="flex items-center gap-2 mb-4">
+                                        <Icon name="User" size={14} className="text-primary" />
+                                        <span className="text-[11px] font-black uppercase tracking-widest text-textMain-light dark:text-textMain-dark">Profile</span>
+                                    </div>
+                                    <label htmlFor="settings-user-name" className={labelCls}>Your name</label>
+                                    <input
+                                        id="settings-user-name"
+                                        value={profileName}
+                                        maxLength={40}
+                                        onChange={e => setProfileName(e.target.value)}
+                                        placeholder="How should MOKHA address you?"
+                                        autoComplete="off"
+                                        className="w-full bg-input-light dark:bg-input-dark border border-border-light dark:border-border-dark rounded-lg px-3 py-2 text-sm text-textMain-light dark:text-textMain-dark outline-none focus:border-primary transition-colors mb-3"
+                                    />
+                                    <div className="flex items-center justify-between p-3 rounded-lg bg-input-light dark:bg-input-dark border border-border-light dark:border-border-dark">
+                                        <div>
+                                            <span className={labelCls} style={{marginBottom:0}}>Greeting tips</span>
+                                            <p className="text-[10px] text-textMuted-light dark:text-textMuted-dark mt-0.5">Show a personal tip on the dashboard each time you open the app</p>
+                                        </div>
+                                        <label className="perf-toggle">
+                                            <input type="checkbox" checked={profileTips} onChange={e => setProfileTips(e.target.checked)} />
+                                            <span className="perf-toggle-track"></span>
+                                            <span className="perf-toggle-thumb"></span>
+                                        </label>
+                                    </div>
+                                </div>
+                            )}
                             <div className="flex items-center gap-2 mb-5">
                                 <Icon name="Activity" size={14} className="text-primary" />
                                 <span className="text-[11px] font-black uppercase tracking-widest text-textMain-light dark:text-textMain-dark">Performance</span>
