@@ -172,7 +172,7 @@
             </div>
             <div class="mokha-update-message">
                 Version ${info.version} is ready to download.<br>
-                <small style="color: #666;">Current: ${require('electron').remote?.app.getVersion() || '2.11.0'}</small>
+                <small style="color: #666;">Current: ${require('electron').remote?.app.getVersion() || '5.0.0'}</small>
             </div>
             <div class="mokha-update-actions">
                 <button class="mokha-update-btn mokha-update-btn-primary" id="downloadUpdateBtn">
