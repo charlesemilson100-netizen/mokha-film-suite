@@ -14,6 +14,7 @@ import { useConfirm } from './components/ui/ConfirmDialog';
 import { Icon } from './components/ui/Icon';
 import { PerformanceSettingsModal } from './components/ui/PerformanceSettingsModal';
 import { ShotFilmstrip } from './components/ui/ShotFilmstrip';
+import { WelcomeNameModal } from './components/ui/WelcomeNameModal';
 import { useToast } from './components/ui/ToastProvider';
 import { PromptHistoryPanel, useFavorites, usePromptHistory } from './components/ui/history';
 import { AspectRatioPreview, AutoSaveIndicator, QuickCopyBtn, ScriptHighlighter, StatusBadge, Tooltip, VisualSelect } from './components/ui/widgets';
@@ -29,6 +30,7 @@ import { StudioBrowser, STUDIO_BROWSER_SITES } from './components/browser/Studio
 import { buildFightPrompt, buildFightScene, draftFromEditorShot, fighterNames } from './engine/fightPrompt';
 import { LocalAIEngine, generateChainDeltaPrompt, generatePromptText, magicEnhanceSubject, shotifyPrompt } from './engine/prompt';
 import { checkStorageQuota } from './engine/storage';
+import { buildGreeting, countFightDrafts, isNameSkipped, loadGreetingTips, loadUserName, markNameSkipped, recordVisit, saveGreetingTips, saveUserName, summarizeProjectContext } from './engine/userProfile';
 
 export default function App() {
           const addToast = useToast();
@@ -91,6 +93,29 @@ export default function App() {
               { title: 'MOKHA Agent 🧠', body: 'Click the floating button (bottom right) to open your AI director assistant. Ask it anything about your project — or use the new Director Brain tab for deep analysis.', icon: 'Brain', highlight: null },
           ];
           const dismissOnboarding = () => { setShowOnboardingTour(false); localStorage.setItem('mokha_onboarding_done', 'true'); };
+
+          // ── Personal name & greeting ────────────────────────────────────
+          const [userName, setUserName] = useState(() => loadUserName());
+          const [nameSkipped, setNameSkipped] = useState(() => isNameSkipped());
+          const [greetingTips, setGreetingTips] = useState(() => loadGreetingTips());
+          const [greetingDismissed, setGreetingDismissed] = useState(false);
+          const visitInfo = useRef(null);
+          if (!visitInfo.current) visitInfo.current = recordVisit();
+          const handleNameSubmit = (name) => {
+              const saved = saveUserName(name);
+              setUserName(saved);
+              setNameSkipped(false);
+              setGreetingDismissed(false);
+          };
+          const handleNameSkip = () => { markNameSkipped(); setNameSkipped(true); };
+          const handleProfileSave = ({ name, tips }) => {
+              const saved = saveUserName(name);
+              setUserName(saved);
+              if (saved) setNameSkipped(false);
+              saveGreetingTips(tips);
+              setGreetingTips(tips);
+              setGreetingDismissed(false);
+          };
 
           // ── Feature 1: Cinematic Theme ──────────────────────────────────
           const [cinematicTheme, setCinematicTheme] = useState(() => localStorage.getItem('mokha_cinematic_theme') || 'gold');
@@ -247,6 +272,16 @@ export default function App() {
           useEffect(() => { localStorage.setItem('mokha_custom_prompt_library', JSON.stringify(customPromptLibrary)); }, [customPromptLibrary]);
 
           const [activeProjectId, setActiveProjectId] = useState(projects[0]?.id || 'default_proj');
+          const needsName = !isAppLoading && !userName && !nameSkipped;
+          const greeting = React.useMemo(() => {
+              if (isAppLoading || needsName) return null;
+              return buildGreeting({
+                  name: userName,
+                  visit: visitInfo.current,
+                  tipsEnabled: greetingTips,
+                  context: summarizeProjectContext(projects, activeProjectId, countFightDrafts()),
+              });
+          }, [isAppLoading, needsName, userName, greetingTips, activeProjectId]);
           const [editingProjectDefaults, setEditingProjectDefaults] = useState(null);
           const [showMyStyleModal, setShowMyStyleModal] = useState(false);
           const [showGlossaryModal, setShowGlossaryModal] = useState(false);
@@ -3466,6 +3501,22 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                           </div>
                       </header>
 
+                      {greeting && !greetingDismissed && (
+                          <div className="relative flex items-start gap-3 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 shadow-sm animate-slide-up" data-testid="greeting-banner">
+                              <div className="w-9 h-9 rounded-lg bg-primary/20 border border-primary/30 flex items-center justify-center shrink-0">
+                                  <Icon name="Clapperboard" size={18} className="text-primary" />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                  <h2 className="text-sm font-black text-textMain-light dark:text-textMain-dark leading-tight">{greeting.title}</h2>
+                                  <p className="text-xs text-textMuted-light dark:text-textMuted-dark mt-0.5">{greeting.subtitle}</p>
+                                  {greeting.tip && <p className="text-xs text-textMain-light dark:text-textMain-dark mt-1.5 leading-relaxed"><span className="font-black text-primary">Tip: </span>{greeting.tip}</p>}
+                              </div>
+                              <button onClick={() => setGreetingDismissed(true)} className="text-textMuted-light dark:text-textMuted-dark hover:text-textMain-light dark:hover:text-textMain-dark transition-colors shrink-0" title="Dismiss">
+                                  <Icon name="X" size={14} />
+                              </button>
+                          </div>
+                      )}
+
                       {/* Stats */}
                       <div className="space-y-8 animate-slide-up" style={{animationDelay: '100ms'}}>
                           <div className="bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark rounded-xl p-6 shadow-sm hover-panel">
@@ -6009,7 +6060,8 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                <CheatSheetOverlay isOpen={showCheatSheet} onClose={() => setShowCheatSheet(false)} />
 
                {/* ── Onboarding Tour ── */}
-               {showOnboardingTour && ReactDOM.createPortal(
+               {needsName && <WelcomeNameModal onSubmit={handleNameSubmit} onSkip={handleNameSkip} />}
+               {showOnboardingTour && !needsName && ReactDOM.createPortal(
                    <div className="fixed inset-0 z-[99998] bg-black/70 backdrop-blur-sm flex items-center justify-center p-6">
                        <div className="w-full max-w-md bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark rounded-2xl shadow-2xl overflow-hidden animate-slide-up">
                            {/* Progress bar */}
@@ -6221,6 +6273,9 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        setDeepBrainModelId={setDeepBrainModelId}
                        onBrainModeChange={handleBrainModeChange}
                        updateAvailable={updateAvailable}
+                       userName={userName}
+                       greetingTips={greetingTips}
+                       onProfileSave={handleProfileSave}
                        onOpenLink={(url) => { setShowSettings(false); openInAppBrowser(url); }}
                        onSave={(saved) => {
                            setPerfSettings(saved);
