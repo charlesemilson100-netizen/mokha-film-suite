@@ -31,6 +31,8 @@ export function StudioBrowser({
   onClose,
   onToast,
   panelMode = 'half',
+  dockSide = 'right',
+  onDockSideChange,
   onPanelModeChange,
   onSendToEditor,
   suspended = false
@@ -94,7 +96,7 @@ export function StudioBrowser({
   useEffect(() => {
     const t = setTimeout(() => { reportBounds(); }, 80);
     return () => clearTimeout(t);
-  }, [panelMode, reportBounds]);
+  }, [panelMode, dockSide, reportBounds]);
 
   // Hide native BrowserView while HTML overlays are open (BrowserView paints above DOM).
   useEffect(() => {
@@ -319,7 +321,7 @@ export function StudioBrowser({
   return (
     <div className="flex flex-col h-full w-full min-h-0 bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark rounded-xl overflow-hidden shadow-sm">
       <div className="shrink-0 border-b border-border-light dark:border-border-dark bg-input-light/60 dark:bg-input-dark/40">
-        <div className="flex items-center gap-2 px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2">
           <div className="flex items-center gap-1 shrink-0">
             <button type="button" disabled={!canGoBack} onClick={() => api.back()} className="p-2 rounded-lg border border-border-light dark:border-border-dark disabled:opacity-30 hover:text-primary transition-colors" title="Back">
               <Icon name="ArrowLeft" size={14} />
@@ -335,7 +337,7 @@ export function StudioBrowser({
             </button>
           </div>
 
-          <form onSubmit={handleNavigateSubmit} className="flex-1 flex items-center gap-2 min-w-0">
+          <form onSubmit={handleNavigateSubmit} className="flex-1 flex items-center gap-2 min-w-[180px]">
             <div className="flex-1 flex items-center gap-2 bg-base-light dark:bg-base-dark border border-border-light dark:border-border-dark rounded-lg px-3 py-1.5 min-w-0">
               <Icon name="Globe" size={14} className="text-textMuted-light dark:text-textMuted-dark shrink-0" />
               <input
@@ -368,6 +370,18 @@ export function StudioBrowser({
             >
               <span className="inline-flex items-center gap-1"><Icon name="Maximize" size={12} />Full</span>
             </button>
+            {typeof onDockSideChange === 'function' && (
+              <button
+                type="button"
+                data-testid="dock-side-toggle"
+                disabled={panelMode === 'full'}
+                onClick={() => onDockSideChange(dockSide === 'left' ? 'right' : 'left')}
+                className="px-2 py-1.5 rounded-lg text-[10px] font-bold border border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark hover:text-primary hover:border-primary/40 disabled:opacity-30 transition-colors"
+                title={dockSide === 'left' ? 'Dock browser on the right' : 'Dock browser on the left'}
+              >
+                <span className="inline-flex items-center gap-1"><Icon name={dockSide === 'left' ? 'ArrowRight' : 'ArrowLeft'} size={12} />{dockSide === 'left' ? 'Right' : 'Left'}</span>
+              </button>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
