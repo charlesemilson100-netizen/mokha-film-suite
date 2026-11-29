@@ -98,6 +98,7 @@ export default function App() {
               { title: 'Scene Manager', body: 'Organize shots into scenes on the right panel. Right-click any shot or scene for a full action menu — director styles, color tags, move, duplicate and more.', icon: 'Film', highlight: null },
               { title: 'MOKHA Agent 🧠', body: 'Click the floating button (bottom right) to open your AI director assistant. Ask it anything about your project — or use the new Director Brain tab for deep analysis.', icon: 'Brain', highlight: null },
               { title: 'Studio Browser, side by side', body: 'Open any AI site next to your editor. Capture text and images into your Library, Characters, Locations and Scenes, and use "Send to browser" on any shot or Fight Club prompt to fill the site\'s prompt box for you.', icon: 'Globe', highlight: null },
+              { title: 'AI in the loop', body: 'Pull the AI\'s reply back into the editor, refine prompts with one-click chips, attach your characters and locations automatically, and compare two sites side by side. Shortcuts: Ctrl+Shift+P sends, Ctrl+Shift+L pulls.', icon: 'Sparkles', highlight: null },
           ];
           const dismissOnboarding = () => { setShowOnboardingTour(false); localStorage.setItem('mokha_onboarding_done', 'true'); };
 
