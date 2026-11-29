@@ -1,32 +1,35 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-// Expose safe APIs to the renderer process
 contextBridge.exposeInMainWorld('electronAPI', {
-  // File operations
   saveFile: (data) => ipcRenderer.invoke('save-file', data),
   loadFile: (filePath) => ipcRenderer.invoke('load-file', filePath),
-  
-  // App info
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
-  
-  // System info
   getPlatform: () => process.platform,
   getArch: () => process.arch,
-  
-  // Listeners
-  onFileOpen: (callback) => ipcRenderer.on('file-open', callback),
-  onAppUpdate: (callback) => ipcRenderer.on('app-update', callback)
-});
+  onFileOpen: (callback) => ipcRenderer.on('file-open', (_event, ...args) => callback(...args)),
+  onAppUpdate: (callback) => ipcRenderer.on('app-update', (_event, ...args) => callback(...args)),
 
-// Disable navigation to external sites
-window.addEventListener('will-navigate', (event) => {
-  const url = new URL(event.url);
-  if (url.origin !== 'http://localhost:3000' && !url.protocol.startsWith('file')) {
-    event.preventDefault();
+  browser: {
+    isAvailable: true,
+    show: (bounds) => ipcRenderer.invoke('browser:show', bounds),
+    hide: () => ipcRenderer.invoke('browser:hide'),
+    setBounds: (bounds) => ipcRenderer.invoke('browser:set-bounds', bounds),
+    navigate: (url) => ipcRenderer.invoke('browser:navigate', url),
+    back: () => ipcRenderer.invoke('browser:back'),
+    forward: () => ipcRenderer.invoke('browser:forward'),
+    reload: () => ipcRenderer.invoke('browser:reload'),
+    home: () => ipcRenderer.invoke('browser:home'),
+    pastePrompt: (text) => ipcRenderer.invoke('browser:paste-prompt', text),
+    getState: () => ipcRenderer.invoke('browser:get-state'),
+    onState: (callback) => {
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on('browser:state', listener);
+      return () => ipcRenderer.removeListener('browser:state', listener);
+    },
+    onMenuOpen: (callback) => {
+      const listener = () => callback();
+      ipcRenderer.on('browser:menu-open', listener);
+      return () => ipcRenderer.removeListener('browser:menu-open', listener);
+    }
   }
-});
-
-// Handle any new window requests
-window.addEventListener('new-window', (event) => {
-  event.preventDefault();
 });

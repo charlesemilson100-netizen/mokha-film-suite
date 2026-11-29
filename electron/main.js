@@ -1,16 +1,21 @@
-const { app, BrowserWindow, Menu, ipcMain } = require('electron');
+const { app, BrowserWindow, BrowserView, Menu, ipcMain, clipboard, session } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
+const fs = require('fs');
 const isDev = require('electron-is-dev');
 
 let mainWindow;
 let splashWindow;
+let studioBrowserView = null;
+let studioBrowserVisible = false;
+let studioBrowserBounds = { x: 0, y: 0, width: 0, height: 0 };
+const STUDIO_HOME = 'https://higgsfield.ai/';
+const STUDIO_PARTITION = 'persist:mokha-studio-browser';
 
 // Configure auto-updater
-autoUpdater.autoDownload = false; // Ask user before downloading
+autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = true;
 
-// Auto-updater event handlers
 autoUpdater.on('update-available', (info) => {
   console.log('Update available:', info.version);
   if (mainWindow) {
@@ -52,7 +57,151 @@ autoUpdater.on('error', (err) => {
   }
 });
 
-// Create splash screen
+function resolveAppIcon() {
+  const ico = path.join(__dirname, '../assets/icon.ico');
+  const png = path.join(__dirname, '../assets/icon.png');
+  // Linux often cannot decode .ico for window icons; prefer PNG there.
+  if (process.platform !== 'win32' && fs.existsSync(png)) return png;
+  if (process.platform === 'win32' && fs.existsSync(ico)) return ico;
+  if (fs.existsSync(png)) return png;
+  if (fs.existsSync(ico)) return ico;
+  return undefined;
+}
+
+function normalizeUrl(raw) {
+  const input = String(raw || '').trim();
+  if (!input) return STUDIO_HOME;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(input)) return input;
+  return `https://${input}`;
+}
+
+function getStudioBrowserState() {
+  if (!studioBrowserView || studioBrowserView.webContents.isDestroyed()) {
+    return {
+      url: STUDIO_HOME,
+      title: 'Studio Browser',
+      canGoBack: false,
+      canGoForward: false,
+      isLoading: false,
+      visible: false
+    };
+  }
+  const wc = studioBrowserView.webContents;
+  return {
+    url: wc.getURL() || STUDIO_HOME,
+    title: wc.getTitle() || 'Studio Browser',
+    canGoBack: wc.canGoBack(),
+    canGoForward: wc.canGoForward(),
+    isLoading: wc.isLoading(),
+    visible: studioBrowserVisible
+  };
+}
+
+function emitStudioBrowserState() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('browser:state', getStudioBrowserState());
+  }
+}
+
+function wireStudioBrowserEvents(view) {
+  const wc = view.webContents;
+  const bump = () => emitStudioBrowserState();
+  wc.on('did-start-loading', bump);
+  wc.on('did-stop-loading', bump);
+  wc.on('did-navigate', bump);
+  wc.on('did-navigate-in-page', bump);
+  wc.on('page-title-updated', bump);
+  wc.on('did-fail-load', bump);
+  wc.setWindowOpenHandler(({ url }) => {
+    if (url && /^https?:/i.test(url)) {
+      wc.loadURL(url);
+    }
+    return { action: 'deny' };
+  });
+}
+
+function ensureStudioBrowserView() {
+  if (studioBrowserView && !studioBrowserView.webContents.isDestroyed()) {
+    return studioBrowserView;
+  }
+
+  studioBrowserView = new BrowserView({
+    webPreferences: {
+      partition: STUDIO_PARTITION,
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      javascript: true,
+      plugins: true
+    }
+  });
+
+  wireStudioBrowserEvents(studioBrowserView);
+  studioBrowserView.webContents.loadURL(STUDIO_HOME);
+  return studioBrowserView;
+}
+
+function applyStudioBrowserBounds(bounds) {
+  if (!bounds || typeof bounds !== 'object') return;
+  const x = Math.max(0, Math.round(Number(bounds.x) || 0));
+  const y = Math.max(0, Math.round(Number(bounds.y) || 0));
+  const width = Math.max(0, Math.round(Number(bounds.width) || 0));
+  const height = Math.max(0, Math.round(Number(bounds.height) || 0));
+  studioBrowserBounds = { x, y, width, height };
+
+  if (!studioBrowserVisible || !studioBrowserView || !mainWindow || mainWindow.isDestroyed()) {
+    return;
+  }
+  if (width < 40 || height < 40) {
+    studioBrowserView.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+    return;
+  }
+  studioBrowserView.setBounds(studioBrowserBounds);
+}
+
+function showStudioBrowser(bounds) {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    return { success: false, error: 'Main window unavailable' };
+  }
+  const view = ensureStudioBrowserView();
+  mainWindow.setBrowserView(view);
+  studioBrowserVisible = true;
+  if (bounds) applyStudioBrowserBounds(bounds);
+  else applyStudioBrowserBounds(studioBrowserBounds);
+  emitStudioBrowserState();
+  return { success: true, state: getStudioBrowserState() };
+}
+
+function hideStudioBrowser() {
+  studioBrowserVisible = false;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try {
+      mainWindow.setBrowserView(null);
+    } catch (_) {
+      /* ignore */
+    }
+  }
+  if (studioBrowserView && !studioBrowserView.webContents.isDestroyed()) {
+    studioBrowserView.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+  }
+  emitStudioBrowserState();
+  return { success: true, state: getStudioBrowserState() };
+}
+
+function destroyStudioBrowser() {
+  hideStudioBrowser();
+  if (studioBrowserView) {
+    try {
+      if (!studioBrowserView.webContents.isDestroyed()) {
+        studioBrowserView.webContents.destroy();
+      }
+    } catch (_) {
+      /* ignore */
+    }
+  }
+  studioBrowserView = null;
+}
+
 function createSplash() {
   splashWindow = new BrowserWindow({
     width: 500,
@@ -73,15 +222,14 @@ function createSplash() {
   splashWindow.loadURL(splashPath);
 }
 
-// Create the browser window
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1920,
     height: 1080,
     minWidth: 1024,
     minHeight: 768,
-    show: false, // Don't show until ready
-    backgroundColor: '#0f172a', // Dark background to match splash
+    show: false,
+    backgroundColor: '#0f172a',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
@@ -89,17 +237,15 @@ function createWindow() {
       enableRemoteModule: false,
       sandbox: true
     },
-    icon: path.join(__dirname, '../assets/icon.png')
+    icon: resolveAppIcon()
   });
 
-  // Load the app
   const startUrl = isDev
     ? 'http://localhost:3000'
     : `file://${path.join(__dirname, '../build/index.html')}`;
 
   mainWindow.loadURL(startUrl);
 
-  // Show main window when ready
   mainWindow.once('ready-to-show', () => {
     setTimeout(() => {
       if (splashWindow && !splashWindow.isDestroyed()) {
@@ -109,32 +255,38 @@ function createWindow() {
       if (isDev) {
         mainWindow.webContents.openDevTools();
       }
-    }, 500); // Small delay to ensure smooth transition
+    }, 500);
+  });
+
+  mainWindow.on('resize', () => {
+    if (studioBrowserVisible) applyStudioBrowserBounds(studioBrowserBounds);
   });
 
   mainWindow.on('closed', () => {
+    destroyStudioBrowser();
     mainWindow = null;
   });
 }
 
-// App event listeners
 app.on('ready', () => {
+  // Warm the persisted session so logins survive relaunches
+  session.fromPartition(STUDIO_PARTITION);
+
   createSplash();
-  // Delay main window creation to ensure splash shows first
   setTimeout(() => {
     createWindow();
   }, 100);
-  
-  // Check for updates (only in production)
+
   if (!isDev) {
     setTimeout(() => {
       console.log('Checking for updates...');
       autoUpdater.checkForUpdates();
-    }, 5000); // Wait 5 seconds after app starts
+    }, 5000);
   }
 });
 
 app.on('window-all-closed', () => {
+  destroyStudioBrowser();
   if (process.platform !== 'darwin') {
     app.quit();
   }
@@ -146,7 +298,6 @@ app.on('activate', () => {
   }
 });
 
-// Create application menu
 function createMenu() {
   const template = [
     {
@@ -183,7 +334,17 @@ function createMenu() {
         { role: 'zoomIn' },
         { role: 'zoomOut' },
         { type: 'separator' },
-        { role: 'togglefullscreen' }
+        { role: 'togglefullscreen' },
+        { type: 'separator' },
+        {
+          label: 'Studio Browser',
+          accelerator: 'CmdOrCtrl+Shift+B',
+          click: () => {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('browser:menu-open');
+            }
+          }
+        }
       ]
     },
     {
@@ -205,31 +366,87 @@ function createMenu() {
 
 app.on('ready', createMenu);
 
-// IPC handlers for file operations
-ipcMain.handle('save-file', async (event, data) => {
+ipcMain.handle('save-file', async () => {
   try {
-    // File save logic here
     return { success: true };
   } catch (error) {
     return { success: false, error: error.message };
   }
 });
 
-ipcMain.handle('load-file', async (event, filePath) => {
+ipcMain.handle('load-file', async () => {
   try {
-    // File load logic here
     return { success: true };
   } catch (error) {
     return { success: false, error: error.message };
   }
 });
 
-// Handle any uncaught exceptions
+ipcMain.handle('get-app-version', async () => app.getVersion());
+
+ipcMain.handle('browser:show', async (_event, bounds) => showStudioBrowser(bounds));
+ipcMain.handle('browser:hide', async () => hideStudioBrowser());
+ipcMain.handle('browser:set-bounds', async (_event, bounds) => {
+  applyStudioBrowserBounds(bounds);
+  return { success: true };
+});
+ipcMain.handle('browser:navigate', async (_event, url) => {
+  const view = ensureStudioBrowserView();
+  const target = normalizeUrl(url);
+  try {
+    await view.webContents.loadURL(target);
+  } catch (error) {
+    const msg = String((error && error.message) || error || '');
+    // ERR_ABORTED is common when a newer navigation supersedes an in-flight one.
+    if (!msg.includes('ERR_ABORTED') && !msg.includes('(-3)')) {
+      throw error;
+    }
+  }
+  emitStudioBrowserState();
+  return { success: true, state: getStudioBrowserState() };
+});
+ipcMain.handle('browser:back', async () => {
+  const view = ensureStudioBrowserView();
+  if (view.webContents.canGoBack()) view.webContents.goBack();
+  emitStudioBrowserState();
+  return { success: true, state: getStudioBrowserState() };
+});
+ipcMain.handle('browser:forward', async () => {
+  const view = ensureStudioBrowserView();
+  if (view.webContents.canGoForward()) view.webContents.goForward();
+  emitStudioBrowserState();
+  return { success: true, state: getStudioBrowserState() };
+});
+ipcMain.handle('browser:reload', async () => {
+  const view = ensureStudioBrowserView();
+  view.webContents.reload();
+  emitStudioBrowserState();
+  return { success: true, state: getStudioBrowserState() };
+});
+ipcMain.handle('browser:home', async () => {
+  const view = ensureStudioBrowserView();
+  await view.webContents.loadURL(STUDIO_HOME);
+  emitStudioBrowserState();
+  return { success: true, state: getStudioBrowserState() };
+});
+ipcMain.handle('browser:paste-prompt', async (_event, text) => {
+  const view = ensureStudioBrowserView();
+  const value = String(text || '');
+  if (value) clipboard.writeText(value);
+  try {
+    view.webContents.focus();
+    view.webContents.paste();
+  } catch (error) {
+    return { success: false, error: error.message };
+  }
+  return { success: true };
+});
+ipcMain.handle('browser:get-state', async () => getStudioBrowserState());
+
 process.on('uncaughtException', (error) => {
   console.error('Uncaught Exception:', error);
 });
 
-// IPC handlers for auto-updater
 ipcMain.on('download-update', () => {
   autoUpdater.downloadUpdate();
 });
