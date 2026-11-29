@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui/Icon';
 import { CAPTURE_TARGETS, canCapture } from '../../engine/capture';
-import { REFINE_ACTIONS, buildRefineRequest, cleanReply } from '../../engine/refine';
+import { REFINE_ACTIONS, buildRefineRequest, cleanReply, waitForStableReply } from '../../engine/refine';
+import { loadAssistPrefs, pickSecondSite, saveAssistPrefs } from '../../engine/assistPrefs';
 import { applyCast, buildCastBlock, estimateTokens, loadCastPrefs, resolveCast, saveCastPrefs } from '../../engine/castContext';
 import { describeSendResult, loadSendBackPrefs, matchSite, rememberSite, saveSendBackPrefs } from '../../engine/sendBack';
 import {
@@ -66,6 +67,7 @@ export function StudioBrowser({
   characters = [],
   locations = [],
   getRefineSource,
+  getPreviousShot,
   onApplyResult,
   projectId,
   memory,
@@ -92,6 +94,10 @@ export function StudioBrowser({
   const [showLinks, setShowLinks] = useState(false);
   const [capture, setCapture] = useState(null);
   const [sendPrefs, setSendPrefs] = useState(() => loadSendBackPrefs());
+  const [assistPrefs, setAssistPrefs] = useState(() => loadAssistPrefs(STUDIO_BROWSER_SITES));
+  const assistPrefsRef = useRef(assistPrefs);
+  assistPrefsRef.current = assistPrefs;
+  const watchTokenRef = useRef(0);
   const [castPrefs, setCastPrefs] = useState(() => loadCastPrefs());
   const [castExcluded, setCastExcluded] = useState([]);
   const [result, setResult] = useState(null);
@@ -100,6 +106,7 @@ export function StudioBrowser({
   const [customRefine, setCustomRefine] = useState(null);
   const waitTokenRef = useRef(0);
   const castRef = useRef(null);
+  const watchReplyRef = useRef(null);
   const openCaptureRef = useRef(null);
   const projectIdRef = useRef(projectId);
   const memoryRef = useRef(memory);
@@ -116,8 +123,8 @@ export function StudioBrowser({
   const [isLoading, setIsLoading] = useState(false);
   const [lastPrompt, setLastPrompt] = useState(seedPrompt || '');
 
-  const notify = useCallback((message, type = 'success') => {
-    if (typeof onToast === 'function') onToast(message, type);
+  const notify = useCallback((message, type = 'success', options) => {
+    if (typeof onToast === 'function') onToast(message, type, options);
   }, [onToast]);
 
   const sendPrefsRef = useRef(sendPrefs);
@@ -172,6 +179,7 @@ export function StudioBrowser({
     const info = describeSendResult(result, site ? site.label : 'the page');
     const castNote = composed.attached.length && result && result.success ? ` (with cast: ${composed.attached.map((item) => item.name).join(', ')})` : '';
     if (!quiet || !(result && result.success)) notify(info.message + castNote, info.type === 'info' ? 'success' : info.type);
+    if (!raw && result && result.success && typeof watchReplyRef.current === 'function') watchReplyRef.current();
     return result;
   }, [api, notify]);
 
@@ -229,12 +237,14 @@ export function StudioBrowser({
       return;
     }
     const castBlock = castBlockFor(source);
-    const request = buildRefineRequest(actionId, source, { castBlock, custom: customText });
+    const previous = typeof getPreviousShot === 'function' ? String(getPreviousShot() || '') : '';
+    const request = buildRefineRequest(actionId, source, { castBlock, custom: customText, previous });
     if (!request) {
-      notify(actionId === 'cast' ? 'No characters or locations are mentioned in this prompt — mention one with @ first' : 'Type an instruction first', 'error');
+      notify(actionId === 'continue' ? 'There is no previous shot to continue from yet' : actionId === 'cast' ? 'No characters or locations are mentioned in this prompt — mention one with @ first' : 'Type an instruction first', 'error');
       return;
     }
     const token = ++waitTokenRef.current;
+    watchTokenRef.current += 1;
     setResult(null);
     setWaitingReply(true);
     try {
@@ -243,36 +253,46 @@ export function StudioBrowser({
       const sent = await sendPromptNow(request, { raw: true, forceSubmit: true, forceMode: 'replace', retries: 3, quiet: true });
       if (!sent || !sent.success) return;
       notify('Refine request sent — waiting for the reply…', 'info');
-      let last = null;
-      let stable = 0;
-      const started = Date.now();
-      while (token === waitTokenRef.current && Date.now() - started < 90000) {
-        await sleep(1200);
-        const read = await api.readResult().catch(() => null);
-        if (!read || !read.success || read.source === 'selection' || String(read.text) === beforeText) continue;
-        if (read.generating) {
-          last = read.text;
-          stable = 0;
-          continue;
-        }
-        if (read.text === last) stable += 1;
-        else {
-          last = read.text;
-          stable = 1;
-        }
-        if (stable >= 2) {
-          if (token === waitTokenRef.current) {
-            setResult({ text: cleanReply(read.text), source: 'assistant', generating: false });
-            notify('Reply ready — review it below', 'success');
-          }
-          return;
-        }
+      const reply = await waitForStableReply(() => api.readResult(), {
+        beforeText,
+        isActive: () => token === waitTokenRef.current
+      });
+      if (token !== waitTokenRef.current) return;
+      if (reply) {
+        setResult({ text: cleanReply(reply), source: 'assistant', generating: false });
+        notify('Reply ready — review it below', 'success');
+        return;
       }
-      if (token === waitTokenRef.current) notify('Still waiting on the site — click Pull result when the reply is done', 'warning');
+      notify('Still waiting on the site — click Pull result when the reply is done', 'warning');
     } finally {
       if (token === waitTokenRef.current) setWaitingReply(false);
     }
-  }, [api, notify, getRefineSource, sendPromptNow]);
+  }, [api, notify, getRefineSource, getPreviousShot, sendPromptNow]);
+
+  const watchReply = useCallback(async () => {
+    if (!api || typeof api.readResult !== 'function' || !assistPrefsRef.current.replyToast) return;
+    const token = ++watchTokenRef.current;
+    const before = await api.readResult().catch(() => null);
+    const beforeText = before && before.source !== 'selection' ? String(before.text || '') : '';
+    const reply = await waitForStableReply(() => api.readResult(), {
+      beforeText,
+      intervalMs: 2000,
+      timeoutMs: 120000,
+      isActive: () => token === watchTokenRef.current && assistPrefsRef.current.replyToast
+    });
+    if (!reply || token !== watchTokenRef.current) return;
+    notify('The AI finished replying', 'success', {
+      action: { label: 'Pull result', onClick: () => { pullResult(); } }
+    });
+  }, [api, notify, pullResult]);
+  watchReplyRef.current = watchReply;
+
+  const updateAssistPrefs = (patch) => {
+    const next = { ...assistPrefs, ...patch };
+    setAssistPrefs(next);
+    saveAssistPrefs(next);
+    if (patch.replyToast === false) watchTokenRef.current += 1;
+  };
 
   const stopWaiting = () => {
     waitTokenRef.current += 1;
@@ -367,6 +387,28 @@ export function StudioBrowser({
       await api.navigate(url);
     }
   }, [api, notify]);
+
+  const sendToBoth = useCallback(async () => {
+    const text = readPrompt();
+    if (!text) {
+      notify('No prompt to send — build one in the editor first', 'error');
+      return;
+    }
+    const state = await api.getState();
+    const second = pickSecondSite(STUDIO_BROWSER_SITES, assistPrefsRef.current.secondSite, state && state.url, matchSite);
+    if (!second) {
+      notify('Pick a second site that is different from this tab', 'error');
+      return;
+    }
+    setLastPrompt(text);
+    const first = await sendPromptNow(text);
+    if (!first || !first.success) return;
+    await openUrlSmart(second.url, { reuse: true });
+    await waitForActivePage();
+    await sendPromptNow(text, { retries: 8 });
+    notify(`Sent to both — switch tabs to compare the replies`, 'success');
+  }, [api, notify, readPrompt, sendPromptNow, openUrlSmart, waitForActivePage]);
+
 
   useEffect(() => {
     if (seedPrompt) setLastPrompt(seedPrompt);
@@ -607,6 +649,21 @@ export function StudioBrowser({
     await sendPromptNow(text);
   };
 
+  const shortcutRef = useRef({});
+  shortcutRef.current = { pull: pullResult, paste: () => (assistPrefs.secondSite ? sendToBoth() : handlePastePrompt()) };
+  useEffect(() => {
+    const onWindowPull = () => shortcutRef.current.pull();
+    window.addEventListener('mokha:pull-result', onWindowPull);
+    const unsubs = [];
+    if (api && typeof api.onPullShortcut === 'function') unsubs.push(api.onPullShortcut(() => shortcutRef.current.pull()));
+    if (api && typeof api.onPasteShortcut === 'function') unsubs.push(api.onPasteShortcut(() => shortcutRef.current.paste()));
+    return () => {
+      window.removeEventListener('mokha:pull-result', onWindowPull);
+      unsubs.forEach((off) => { if (typeof off === 'function') off(); });
+    };
+  }, [api]);
+
+
   const handleCopyPrompt = async () => {
     const text = readPrompt();
     if (!text) {
@@ -770,9 +827,14 @@ export function StudioBrowser({
             <button type="button" onClick={handleCopyPrompt} className="px-3 py-1.5 rounded-lg text-xs font-bold border border-border-light dark:border-border-dark hover:border-primary/40 transition-colors" title="Copy current prompt">
               Copy
             </button>
-            <button type="button" onClick={handlePastePrompt} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-accent/15 text-accent border border-accent/30 hover:bg-accent/25 transition-colors" title="Paste prompt into the focused field on the page">
+            <button type="button" onClick={handlePastePrompt} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-accent/15 text-accent border border-accent/30 hover:bg-accent/25 transition-colors" title="Paste prompt into the focused field on the page (Ctrl+Shift+P)">
               Paste Prompt
             </button>
+            {assistPrefs.secondSite && (
+              <button type="button" data-testid="send-both" onClick={sendToBoth} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-violet-500/15 text-violet-400 border border-violet-500/30 hover:bg-violet-500/25 transition-colors" title="Send the prompt here and to your second site, then compare the replies">
+                Send to both
+              </button>
+            )}
             <button type="button" onClick={onClose} className="p-2 rounded-lg border border-border-light dark:border-border-dark hover:text-red-400 transition-colors" title="Close Studio Browser">
               <Icon name="X" size={14} />
             </button>
@@ -868,7 +930,7 @@ export function StudioBrowser({
             onClick={pullResult}
             disabled={pulling}
             className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 text-emerald-500 text-[10px] font-bold hover:bg-emerald-500/20 transition-colors disabled:opacity-50"
-            title="Bring the AI's latest reply (or your selection) back into the editor"
+            title="Bring the AI's latest reply (or your selection) back into the editor (Ctrl+Shift+L)"
           >
             <Icon name="Sparkles" size={10} />{pulling ? 'Reading…' : 'Pull result'}
           </button>
@@ -1008,6 +1070,22 @@ export function StudioBrowser({
               <input type="checkbox" data-testid="sendback-submit" checked={sendPrefs.submit} onChange={(e) => updateSendPrefs({ submit: e.target.checked })} className="accent-cyan-500" />
               Auto-submit
             </label>
+            <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-textMuted-light dark:text-textMuted-dark cursor-pointer select-none" title="Show a toast with a Pull button when the AI finishes replying">
+              <input type="checkbox" data-testid="reply-toast" checked={assistPrefs.replyToast} onChange={(e) => updateAssistPrefs({ replyToast: e.target.checked })} className="accent-cyan-500" />
+              Reply toast
+            </label>
+            <select
+              data-testid="second-site"
+              value={assistPrefs.secondSite}
+              onChange={(e) => updateAssistPrefs({ secondSite: e.target.value })}
+              className="bg-base-light dark:bg-base-dark border border-border-light dark:border-border-dark rounded-full px-2 py-0.5 text-[10px] font-bold outline-none"
+              title="Also send the prompt to a second AI site so you can compare replies"
+            >
+              <option value="">One site</option>
+              {STUDIO_BROWSER_SITES.filter((site) => site.url && !/higgsfield/i.test(site.url)).map((site) => (
+                <option key={site.id} value={site.url}>+ {site.label}</option>
+              ))}
+            </select>
           </div>
           {smartPaste ? (
             <div className="flex items-center gap-2 shrink-0" data-testid="smart-paste-bar">

@@ -171,15 +171,16 @@ function wireStudioTabEvents(tab) {
   });
   wc.on('context-menu', (_event, params) => showStudioContextMenu(tab, params));
   wc.on('before-input-event', (event, input) => {
-    const isSendShortcut = input.type === 'keyDown'
-      && (input.control || input.meta)
-      && input.shift
-      && !input.alt
-      && String(input.key || '').toLowerCase() === 'v';
-    if (!isSendShortcut) return;
+    if (input.type !== 'keyDown' || !(input.control || input.meta) || !input.shift || input.alt) return;
+    const channel = {
+      v: 'browser:send-shortcut',
+      l: 'browser:pull-shortcut',
+      p: 'browser:paste-shortcut'
+    }[String(input.key || '').toLowerCase()];
+    if (!channel) return;
     event.preventDefault();
     if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('browser:send-shortcut');
+      mainWindow.webContents.send(channel);
     }
   });
 }

@@ -673,6 +673,14 @@ export const SHORTCUT_REGISTRY = [
 
 export const SHORTCUT_GROUPS = [
             {
+                label: 'Studio Browser',
+                shortcuts: [
+                    { id: 'send-to-browser', display: 'Ctrl+Shift+P', description: 'Send prompt to browser' },
+                    { id: 'pull-result',     display: 'Ctrl+Shift+L', description: 'Pull latest reply into editor' },
+                    { id: 'send-to-field',   display: 'Ctrl+Shift+V', description: 'Send copied text to field' },
+                ],
+            },
+            {
                 label: 'Shot Actions',
                 shortcuts: [
                     { id: 'new-shot',       display: 'N',    description: 'New Shot' },

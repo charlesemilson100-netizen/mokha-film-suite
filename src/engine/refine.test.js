@@ -1,4 +1,4 @@
-import { REFINE_ACTIONS, buildRefineRequest, cleanReply, getRefineAction } from './refine';
+import { REFINE_ACTIONS, buildRefineRequest, cleanReply, getRefineAction, waitForStableReply } from './refine';
 
 describe('buildRefineRequest', () => {
   test('wraps the prompt and asks for only the revised prompt', () => {
@@ -37,5 +37,38 @@ describe('cleanReply', () => {
   test('keeps internal quotes and plain text untouched', () => {
     expect(cleanReply('She says "run" and leaves.')).toBe('She says "run" and leaves.');
     expect(cleanReply('')).toBe('');
+  });
+});
+
+describe('continuity handoff', () => {
+  test('Continue from last shot needs a previous shot and includes it', () => {
+    expect(buildRefineRequest('continue', 'Mira opens the door')).toBeNull();
+    const out = buildRefineRequest('continue', 'Mira opens the door', { previous: 'Mira runs down the alley in a red coat' });
+    expect(out).toContain('PREVIOUS SHOT:');
+    expect(out).toContain('Mira runs down the alley in a red coat');
+    expect(out).toMatch(/TASK: Rewrite PROMPT as the very next shot/);
+  });
+  test('previous shot is added for any action when given', () => {
+    expect(buildRefineRequest('shorten', 'x prompt', { previous: 'old' })).toContain('PREVIOUS SHOT:');
+  });
+});
+
+describe('waitForStableReply', () => {
+  const sleep = () => Promise.resolve();
+  const reader = (seq) => { let i = 0; return async () => seq[Math.min(i++, seq.length - 1)]; };
+  const ok = (text, extra = {}) => ({ success: true, text, source: 'assistant', generating: false, ...extra });
+
+  test('returns once the same new reply is read twice', async () => {
+    const out = await waitForStableReply(reader([ok('old'), ok('part', { generating: true }), ok('final'), ok('final')]), { beforeText: 'old', sleep });
+    expect(out).toBe('final');
+  });
+  test('ignores selections and the previous reply, times out with null', async () => {
+    const out = await waitForStableReply(reader([ok('old'), ok('picked', { source: 'selection' })]), { beforeText: 'old', timeoutMs: 20, intervalMs: 5, sleep: (ms) => new Promise((r) => setTimeout(r, ms)) });
+    expect(out).toBeNull();
+  });
+  test('stops when cancelled', async () => {
+    let active = true;
+    const out = await waitForStableReply(async () => { active = false; return ok('x'); }, { sleep, isActive: () => active });
+    expect(out).toBeNull();
   });
 });

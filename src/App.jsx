@@ -29,6 +29,7 @@ import { FightClub } from './components/fight/FightClub';
 import { buildCaptureItem, captureLabel } from './engine/capture';
 import { loadLastSite } from './engine/sendBack';
 import { REFINE_ACTIONS } from './engine/refine';
+import { addVersion, getVersions, loadVersions, saveVersions, versionKey } from './engine/promptVersions';
 import { StudioBrowser, STUDIO_BROWSER_SITES } from './components/browser/StudioBrowser';
 import { useSmartPaste } from './components/browser/useSmartPaste';
 import { DOCK_MAX_PUSH_RATIO, DOCK_MIN_RATIO, DOCK_SIDE_KEY, dockRatioFor, dockWidthPx, normalizeDockSide } from './engine/dockLayout';
@@ -404,6 +405,7 @@ export default function App() {
           const [keyboardBannerDismissed, setKeyboardBannerDismissed] = React.useState(() => !!localStorage.getItem('kbShortcutsBannerSeen'));
           const selectedShotIndexRef = React.useRef(null);
 
+          const shortcutActionsRef = React.useRef({ send: () => {}, pull: () => {} });
           // ── Director Intelligence Suite: Global Keyboard Shortcuts ──────
           React.useEffect(() => {
               const handler = (e) => {
@@ -411,6 +413,9 @@ export default function App() {
                   const isInput = tag === 'input' || tag === 'textarea' || tag === 'select' || document.activeElement?.isContentEditable;
                   const isMod = e.ctrlKey || e.metaKey;
                   const key = e.key;
+
+                  if (isMod && e.shiftKey && !e.altKey && (key === 'P' || key === 'p')) { e.preventDefault(); shortcutActionsRef.current.send(); return; }
+                  if (isMod && e.shiftKey && !e.altKey && (key === 'L' || key === 'l')) { e.preventDefault(); shortcutActionsRef.current.pull(); return; }
 
                   // Modifier shortcuts — always active
                   if (isMod && !e.shiftKey && key === 'k') { e.preventDefault(); setShowCommandPalette(true); return; }
@@ -2451,17 +2456,38 @@ export default function App() {
           };
           const smartPaste = useSmartPaste({ addToast, fallbackInsert: insertIntoEditorSubject, shortcutEnabled: browserPanelOpen });
           const getRefineSource = () => (String(subject || '').trim() || String(prompt || '').trim());
+          const [promptVersions, setPromptVersions] = useState(() => loadVersions());
+          const [showVersions, setShowVersions] = useState(false);
+          const currentVersionKey = versionKey(activeProjectId, activeSceneId, editingIndex);
+          const recordVersion = (key, text, label) => {
+              setPromptVersions(prev => {
+                  const next = addVersion(prev, key, text, label);
+                  if (next !== prev) saveVersions(next);
+                  return next;
+              });
+          };
+          const restoreVersion = (entry) => {
+              const previous = subject;
+              recordVersion(currentVersionKey, previous, 'Before restore');
+              setSubject(entry.text);
+              addToast('Version restored ✓', 'success', undefined, { action: { label: 'Undo', onClick: () => setSubject(previous) } });
+          };
           const applyBrowserResult = (text, mode) => {
               const incoming = String(text || '').trim();
               if (!incoming) return false;
               const previous = subject;
-              setSubject(() => {
-                  const current = String(previous || '').trim();
-                  return mode === 'replace' || !current ? incoming : `${current}\n${incoming}`;
-              });
+              const current = String(previous || '').trim();
+              const finalText = mode === 'replace' || !current ? incoming : `${current}\n${incoming}`;
+              recordVersion(currentVersionKey, previous, 'Before AI');
+              recordVersion(currentVersionKey, finalText, mode === 'replace' ? 'AI reply' : 'AI reply added');
+              setSubject(finalText);
               if (projects.length > 0 && currentView !== 'editor') setCurrentView('editor');
               addToast(mode === 'replace' ? 'Shot prompt replaced ✓' : 'Added to the shot prompt ✓', 'success', undefined, { action: { label: 'Undo', onClick: () => setSubject(previous) } });
               return true;
+          };
+          const getPreviousShotPrompt = () => {
+              const idx = (editingIndex >= 0 ? editingIndex : shots.length) - 1;
+              return idx >= 0 && shots[idx] ? getFinalPromptText(shots[idx]) : '';
           };
           const refineFromEditor = (actionId) => {
               if (!getRefineSource()) { addToast('Write or build a prompt first, then refine it', 'error'); return; }
@@ -2478,6 +2504,13 @@ export default function App() {
               }
               const site = loadLastSite(STUDIO_BROWSER_SITES);
               openInAppBrowser(site.url, { promptText: value, reuseSite: true, fillText: value });
+          };
+          shortcutActionsRef.current = {
+              send: () => sendPromptToBrowser(getStudioBrowserPromptText()),
+              pull: () => {
+                  if (!browserPanelOpen) { addToast('Open the Studio Browser first, then pull the AI reply', 'info'); return; }
+                  window.dispatchEvent(new CustomEvent('mokha:pull-result'));
+              }
           };
           const handleBrowserCapture = (target, payload) => {
               const item = buildCaptureItem(target, payload || {});
@@ -4417,6 +4450,22 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                           {REFINE_ACTIONS.filter(a => !a.custom).map(a => (
                                               <button key={a.id} data-testid="editor-refine-chip" data-action={a.id} onClick={() => refineFromEditor(a.id)} className="px-2 py-0.5 rounded-full border border-cyan-500/30 text-cyan-500 text-[10px] font-bold hover:bg-cyan-500/10 transition-colors" title="Send this prompt to your AI site with this instruction, then review the reply">{a.label}</button>
                                           ))}
+                                          <button data-testid="versions-toggle" onClick={() => setShowVersions(v => !v)} className="px-2 py-0.5 rounded-full border border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark text-[10px] font-bold hover:border-amber-500/40 hover:text-amber-500 transition-colors" title="Earlier versions of this shot's prompt, saved when AI replies are applied">Versions ({getVersions(promptVersions, currentVersionKey).length})</button>
+                                      </div>
+                                  )}
+                                  {showVersions && (
+                                      <div data-testid="versions-list" className="mt-1.5 max-h-36 overflow-y-auto custom-scrollbar rounded-lg border border-border-light dark:border-border-dark divide-y divide-border-light dark:divide-border-dark">
+                                          {getVersions(promptVersions, currentVersionKey).length === 0 ? (
+                                              <p className="p-2 text-[10px] italic text-textMuted-light dark:text-textMuted-dark">No versions yet — they are saved when you apply an AI reply.</p>
+                                          ) : getVersions(promptVersions, currentVersionKey).map(entry => (
+                                              <div key={entry.id} data-testid="version-row" className="flex items-center gap-2 p-1.5">
+                                                  <div className="min-w-0 flex-1">
+                                                      <div className="text-[9px] font-black uppercase tracking-widest text-amber-500">{entry.label} · {new Date(entry.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+                                                      <div className="truncate text-[11px] text-textMain-light dark:text-textMain-dark" title={entry.text}>{entry.text}</div>
+                                                  </div>
+                                                  <button data-testid="version-restore" onClick={() => restoreVersion(entry)} className="shrink-0 px-2 py-0.5 rounded-lg border border-amber-500/40 text-amber-500 text-[10px] font-bold hover:bg-amber-500/10">Restore</button>
+                                              </div>
+                                          ))}
                                       </div>
                                   )}
                               </div>
@@ -6300,6 +6349,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                characters={globalCharacters}
                                locations={globalLocations}
                                getRefineSource={getRefineSource}
+                               getPreviousShot={getPreviousShotPrompt}
                                onApplyResult={applyBrowserResult}
                                projectId={activeProject.id}
                                memory={activeProject.browserMemory}
@@ -6314,7 +6364,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                onPanelModeChange={handleBrowserPanelModeChange}
                                onSendToEditor={handleSendBrowserTextToEditor}
                                suspended={browserViewSuspended}
-                               onToast={(msg, type) => addToast(msg, type)}
+                               onToast={(msg, type, options) => addToast(msg, type, undefined, options)}
                                onClose={closeStudioBrowser}
                            />
                        </div>
