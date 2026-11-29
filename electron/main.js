@@ -167,6 +167,7 @@ function wireStudioTabEvents(tab) {
     }
     return { action: 'deny' };
   });
+  wc.on('context-menu', (_event, params) => showStudioContextMenu(tab, params));
   wc.on('before-input-event', (event, input) => {
     const isSendShortcut = input.type === 'keyDown'
       && (input.control || input.meta)
@@ -178,6 +179,56 @@ function wireStudioTabEvents(tab) {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('browser:send-shortcut');
     }
+  });
+}
+
+function sendCaptureRequest(wc, payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('browser:capture-request', {
+      pageUrl: wc.getURL(),
+      pageTitle: wc.getTitle(),
+      ...payload
+    });
+  }
+}
+
+function showStudioContextMenu(tab, params) {
+  if (!mainWindow || mainWindow.isDestroyed() || !isTabAlive(tab)) return;
+  const wc = tab.view.webContents;
+  const selection = String(params.selectionText || '').trim();
+  const template = [];
+
+  if (params.mediaType === 'image' && params.srcURL && /^https?:/i.test(params.srcURL)) {
+    template.push({
+      label: 'Save image as reference',
+      click: () => sendCaptureRequest(wc, { kind: 'image', imageUrl: params.srcURL, text: String(params.titleText || '') })
+    });
+  }
+  if (selection) {
+    template.push({ label: 'Capture selection…', click: () => sendCaptureRequest(wc, { kind: 'selection', text: selection }) });
+  }
+  if (params.linkURL && /^https?:/i.test(params.linkURL)) {
+    template.push({ label: 'Open link in new tab', click: () => { createStudioTab(params.linkURL); } });
+    template.push({ label: 'Copy link address', click: () => clipboard.writeText(params.linkURL) });
+  }
+  if (params.isEditable) {
+    if (template.length) template.push({ type: 'separator' });
+    template.push({ label: 'Cut', enabled: !!selection, click: () => wc.cut() });
+    template.push({ label: 'Copy', enabled: !!selection, click: () => wc.copy() });
+    template.push({ label: 'Paste', click: () => wc.paste() });
+    template.push({ label: 'Select all', click: () => wc.selectAll() });
+  } else if (selection) {
+    template.push({ label: 'Copy', click: () => wc.copy() });
+  }
+  if (template.length) template.push({ type: 'separator' });
+  template.push({ label: 'Back', enabled: wc.canGoBack(), click: () => wc.goBack() });
+  template.push({ label: 'Forward', enabled: wc.canGoForward(), click: () => wc.goForward() });
+  template.push({ label: 'Reload', click: () => wc.reload() });
+
+  Menu.buildFromTemplate(template).popup({
+    window: mainWindow,
+    x: Math.round(params.x + studioBrowserBounds.x),
+    y: Math.round(params.y + studioBrowserBounds.y)
   });
 }
 

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui/Icon';
+import { CAPTURE_TARGETS, canCapture } from '../../engine/capture';
 import {
   MAX_TABS,
   addPin,
@@ -53,6 +54,7 @@ export function StudioBrowser({
   projectId,
   memory,
   onMemoryChange,
+  onCapture,
   seedPrompt,
   onClose,
   onToast,
@@ -72,6 +74,8 @@ export function StudioBrowser({
   const [activeTabId, setActiveTabId] = useState(null);
   const [pins, setPins] = useState(() => loadPins(STUDIO_BROWSER_SITES));
   const [showLinks, setShowLinks] = useState(false);
+  const [capture, setCapture] = useState(null);
+  const openCaptureRef = useRef(null);
   const projectIdRef = useRef(projectId);
   const memoryRef = useRef(memory);
   const onMemoryChangeRef = useRef(onMemoryChange);
@@ -247,6 +251,13 @@ export function StudioBrowser({
       persistFromState(state);
     });
 
+    let unsubscribeCapture = () => {};
+    if (typeof api.onCaptureRequest === 'function') {
+      unsubscribeCapture = api.onCaptureRequest((payload) => {
+        if (!cancelled && openCaptureRef.current) openCaptureRef.current(payload || {});
+      });
+    }
+
     const onResize = () => { reportBounds(); };
     window.addEventListener('resize', onResize);
 
@@ -264,6 +275,7 @@ export function StudioBrowser({
       window.removeEventListener('resize', onResize);
       if (resizeObserver) resizeObserver.disconnect();
       unsubscribe();
+      unsubscribeCapture();
       savingRef.current = false;
       bootedRef.current = false;
       api.hide().catch(() => {});
@@ -309,6 +321,32 @@ export function StudioBrowser({
   const currentlyPinned = isPinned(pins, currentUrl);
   const activePinId = (pins.find((pin) => sameSite(pin.url, currentUrl)) || {}).id || null;
   const recentLinks = normalizeMemory(memory).recentLinks;
+
+  const openCapture = async (prefill) => {
+    let text = prefill && typeof prefill.text === 'string' ? prefill.text : '';
+    if (!prefill && api && typeof api.getSelection === 'function') {
+      try {
+        const result = await api.getSelection();
+        text = String((result && result.text) || '').trim();
+      } catch (_) {
+        text = '';
+      }
+    }
+    setShowLinks(false);
+    setCapture({
+      text,
+      imageUrl: (prefill && prefill.imageUrl) || '',
+      title: (prefill && prefill.pageTitle) || (activeTab && activeTab.title) || '',
+      url: (prefill && prefill.pageUrl) || currentUrl
+    });
+  };
+  openCaptureRef.current = openCapture;
+
+  const submitCapture = (target) => {
+    if (!capture || typeof onCapture !== 'function') return;
+    const ok = onCapture(target, capture);
+    if (ok) setCapture(null);
+  };
 
   const updatePins = (next) => {
     setPins(next);
@@ -505,6 +543,11 @@ export function StudioBrowser({
                 <span className="inline-flex items-center gap-1"><Icon name="Send" size={12} />Send to field</span>
               </button>
             )}
+            {typeof onCapture === 'function' && (
+              <button type="button" data-testid="capture-open" onClick={() => openCapture()} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500/15 text-amber-500 border border-amber-500/30 hover:bg-amber-500/25 transition-colors" title="Save the selection or page into your Library, Characters, Locations or Scenes">
+                <span className="inline-flex items-center gap-1"><Icon name="Camera" size={12} />Capture</span>
+              </button>
+            )}
             <button type="button" onClick={handleSendToEditor} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500/15 text-cyan-500 border border-cyan-500/30 hover:bg-cyan-500/25 transition-colors" title="Send selected/copied text to the editor">
               <span className="inline-flex items-center gap-1"><Icon name="Send" size={12} />Send to Editor</span>
             </button>
@@ -639,6 +682,56 @@ export function StudioBrowser({
             </p>
           )}
         </div>
+
+        {capture && (
+          <div className="px-3 pb-2" data-testid="capture-panel">
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-2 space-y-1.5">
+              <div className="flex items-center gap-2">
+                <input
+                  data-testid="capture-title"
+                  value={capture.title}
+                  onChange={(e) => setCapture({ ...capture, title: e.target.value })}
+                  placeholder="Title"
+                  className="flex-1 min-w-0 bg-base-light dark:bg-base-dark border border-border-light dark:border-border-dark rounded px-2 py-1 text-[11px] outline-none focus:border-amber-500"
+                />
+                <button type="button" onClick={() => setCapture(null)} className="shrink-0 p-1 rounded hover:text-red-400" title="Cancel capture">
+                  <Icon name="X" size={12} />
+                </button>
+              </div>
+              <textarea
+                data-testid="capture-text"
+                value={capture.text}
+                onChange={(e) => setCapture({ ...capture, text: e.target.value })}
+                rows={3}
+                placeholder="Select text on the page first, or type a note here"
+                className="w-full resize-none bg-base-light dark:bg-base-dark border border-border-light dark:border-border-dark rounded px-2 py-1 text-[11px] outline-none focus:border-amber-500 custom-scrollbar"
+              />
+              {capture.imageUrl && (
+                <p className="text-[10px] text-textMuted-light dark:text-textMuted-dark truncate" title={capture.imageUrl} data-testid="capture-image">
+                  Image: {capture.imageUrl}
+                </p>
+              )}
+              <p className="text-[10px] text-textMuted-light dark:text-textMuted-dark truncate" title={capture.url}>
+                Source: {capture.url || 'unknown'}
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {CAPTURE_TARGETS.map((target) => (
+                  <button
+                    key={target.id}
+                    type="button"
+                    data-testid={`capture-to-${target.id}`}
+                    disabled={!canCapture(capture)}
+                    onClick={() => submitCapture(target.id)}
+                    className="px-2.5 py-1 rounded-lg text-[10px] font-bold border border-amber-500/30 text-amber-500 hover:bg-amber-500/15 disabled:opacity-30 transition-colors"
+                    title={target.hint}
+                  >
+                    {target.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
         {showLinks && (
           <div className="px-3 pb-2" data-testid="links-panel">

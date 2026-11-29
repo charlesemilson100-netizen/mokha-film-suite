@@ -47,6 +47,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('browser:copied', listener);
       return () => ipcRenderer.removeListener('browser:copied', listener);
     },
+    onCaptureRequest: (callback) => {
+      const listener = (_event, payload) => callback(payload);
+      ipcRenderer.on('browser:capture-request', listener);
+      return () => ipcRenderer.removeListener('browser:capture-request', listener);
+    },
     onSendShortcut: (callback) => {
       const listener = () => callback();
       ipcRenderer.on('browser:send-shortcut', listener);

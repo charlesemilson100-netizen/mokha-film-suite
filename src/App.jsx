@@ -26,6 +26,7 @@ import { APP_VERSION } from './data/version';
 import { DeepBrain, FastBrain } from './engine/directorBrain';
 import { ImageBridge, VideoBridge } from './engine/llm';
 import { FightClub } from './components/fight/FightClub';
+import { buildCaptureItem, captureLabel } from './engine/capture';
 import { StudioBrowser, STUDIO_BROWSER_SITES } from './components/browser/StudioBrowser';
 import { useSmartPaste } from './components/browser/useSmartPaste';
 import { DOCK_MAX_PUSH_RATIO, DOCK_MIN_RATIO, DOCK_SIDE_KEY, dockRatioFor, dockWidthPx, normalizeDockSide } from './engine/dockLayout';
@@ -2444,6 +2445,16 @@ export default function App() {
               return () => setSubject(previous);
           };
           const smartPaste = useSmartPaste({ addToast, fallbackInsert: insertIntoEditorSubject, shortcutEnabled: browserPanelOpen });
+          const handleBrowserCapture = (target, payload) => {
+              const item = buildCaptureItem(target, payload || {});
+              if (!item) { addToast('Nothing to capture — select some text first', 'error'); return false; }
+              if (target === 'prompt') setCustomPromptLibrary(prev => [...prev, item]);
+              else if (target === 'character') setGlobalCharacters(prev => [...prev, item]);
+              else if (target === 'location') setGlobalLocations(prev => [...prev, item]);
+              else if (target === 'note') updateActiveShots(prev => [...prev, item]);
+              addToast(`Saved to ${captureLabel(target)} ✓`, 'success');
+              return true;
+          };
           const handleBrowserMemoryChange = (projectId, updater) => {
               setProjects(prev => prev.map(p => (p.id === projectId ? { ...p, browserMemory: updater(p.browserMemory) } : p)));
           };
@@ -5045,6 +5056,9 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                                                )}
                                                            </div>
                                                            <p className="text-xs text-textMain-light dark:text-textMain-dark leading-relaxed mb-4 flex-1 font-mono bg-input-light dark:bg-input-dark/50 p-2 rounded border border-border-light dark:border-border-dark/50">{p.text}</p>
+                                                           {p.sourceUrl && (
+                                                               <button onClick={() => openInAppBrowser(p.sourceUrl, { reuseSite: false })} className="mb-3 -mt-2 text-left text-[10px] text-cyan-500 hover:underline truncate" title={p.sourceUrl}>Source: {p.sourceUrl}</button>
+                                                           )}
                                                            <div className="flex flex-col gap-3 mt-auto">
                                                                <div className="flex items-center gap-1.5 flex-wrap">
                                                                    {Object.entries(p.prec).map(([model, prec]) => (
@@ -6234,6 +6248,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                projectId={activeProject.id}
                                memory={activeProject.browserMemory}
                                onMemoryChange={handleBrowserMemoryChange}
+                               onCapture={handleBrowserCapture}
                                seedPrompt={(studioBrowserSeed && studioBrowserSeed.promptText) || ''}
                                getPromptText={getStudioBrowserPromptText}
                                panelMode={browserPanelMode}
