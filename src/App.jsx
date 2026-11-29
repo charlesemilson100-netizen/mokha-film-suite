@@ -84,7 +84,7 @@ export default function App() {
           const [showOnboardingTour, setShowOnboardingTour] = React.useState(() => !localStorage.getItem('mokha_onboarding_done'));
           const [onboardingStep, setOnboardingStep] = React.useState(0);
           const ONBOARDING_STEPS = [
-              { title: 'Welcome to MOKHA FILM Suite v2.0 🎬', body: 'The professional AI director toolkit for building cinematic shot sequences, scenes, and full movie scripts — 100% offline.', icon: 'Clapperboard', highlight: null },
+              { title: `Welcome to MOKHA FILM Suite v${APP_VERSION}`, body: 'The professional AI director toolkit for building cinematic shot sequences, scenes, and full movie scripts — 100% offline.', icon: 'Clapperboard', highlight: null },
               { title: 'Build Your Shot', body: 'Use the left panel to set your shot type, lens, lighting, camera movement, and more. The prompt preview updates in real time.', icon: 'Camera', highlight: null },
               { title: 'Quick Shot Presets', body: 'Click any preset to instantly fill all visual parameters. Right-click a preset for more options like applying to all shots or saving as custom.', icon: 'Wand2', highlight: null },
               { title: 'Scene Manager', body: 'Organize shots into scenes on the right panel. Right-click any shot or scene for a full action menu — director styles, color tags, move, duplicate and more.', icon: 'Film', highlight: null },
