@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui/Icon';
 import { CAPTURE_TARGETS, canCapture } from '../../engine/capture';
+import { describeSendResult, loadSendBackPrefs, matchSite, rememberSite, saveSendBackPrefs } from '../../engine/sendBack';
 import {
   MAX_TABS,
   addPin,
@@ -51,6 +52,7 @@ export function StudioBrowser({
   seedUrl,
   seedNonce,
   seedReuse = true,
+  seedFill = '',
   projectId,
   memory,
   onMemoryChange,
@@ -75,6 +77,7 @@ export function StudioBrowser({
   const [pins, setPins] = useState(() => loadPins(STUDIO_BROWSER_SITES));
   const [showLinks, setShowLinks] = useState(false);
   const [capture, setCapture] = useState(null);
+  const [sendPrefs, setSendPrefs] = useState(() => loadSendBackPrefs());
   const openCaptureRef = useRef(null);
   const projectIdRef = useRef(projectId);
   const memoryRef = useRef(memory);
@@ -94,6 +97,41 @@ export function StudioBrowser({
   const notify = useCallback((message, type = 'success') => {
     if (typeof onToast === 'function') onToast(message, type);
   }, [onToast]);
+
+  const sendPrefsRef = useRef(sendPrefs);
+  sendPrefsRef.current = sendPrefs;
+
+  const updateSendPrefs = (patch) => {
+    const next = { ...sendPrefs, ...patch };
+    setSendPrefs(next);
+    saveSendBackPrefs(next);
+  };
+
+  const waitForActivePage = useCallback(async () => {
+    if (!api) return;
+    for (let i = 0; i < 40; i += 1) {
+      const state = await api.getState();
+      if (state && !state.isLoading) break;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }, [api]);
+
+  const sendPromptNow = useCallback(async (text, { retries = 0 } = {}) => {
+    if (!api) return null;
+    const prefs = sendPrefsRef.current;
+    let result = null;
+    for (let attempt = 0; attempt <= retries; attempt += 1) {
+      result = await api.pastePrompt({ text, mode: prefs.mode, submit: prefs.submit });
+      if (result && (result.success || result.error !== 'no-input')) break;
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    }
+    const state = await api.getState();
+    const site = state ? matchSite(state.url, STUDIO_BROWSER_SITES) : null;
+    const info = describeSendResult(result, site ? site.label : 'the page');
+    notify(info.message, info.type === 'info' ? 'success' : info.type);
+    return result;
+  }, [api, notify]);
 
   const readPrompt = useCallback(() => {
     const fromProp = typeof getPromptText === 'function' ? getPromptText() : '';
@@ -122,6 +160,7 @@ export function StudioBrowser({
     setIsLoading(!!state.isLoading);
     if (Array.isArray(state.tabs)) setTabs(state.tabs);
     setActiveTabId(state.activeId || null);
+    if (state.url) rememberSite(state.url, STUDIO_BROWSER_SITES);
   }, []);
 
   const persistFromState = useCallback((state) => {
@@ -201,7 +240,14 @@ export function StudioBrowser({
   // Open the seed URL (in a tab) when the app asks while the panel stays mounted.
   useEffect(() => {
     if (!api || !seedUrl || !bootedRef.current) return;
-    openUrlSmart(seedUrl, { reuse: seedReuse }).then(() => reportBounds()).catch((err) => {
+    (async () => {
+      await openUrlSmart(seedUrl, { reuse: seedReuse });
+      await reportBounds();
+      if (seedFill) {
+        await waitForActivePage();
+        await sendPromptNow(seedFill, { retries: 8 });
+      }
+    })().catch((err) => {
       if (!isAbortError(err)) notify('Navigation failed', 'error');
     });
   }, [seedNonce]);
@@ -230,6 +276,12 @@ export function StudioBrowser({
       if (cancelled) return;
       await api.show(bounds || undefined);
       if (seedUrl) await openUrlSmart(seedUrl, { reuse: seedReuse });
+      if (cancelled) return;
+      if (seedUrl && seedFill) {
+        await waitForActivePage();
+        if (cancelled) return;
+        await sendPromptNow(seedFill, { retries: 8 });
+      }
       if (cancelled) return;
       try {
         const state = await api.getState();
@@ -383,12 +435,7 @@ export function StudioBrowser({
       }
       return;
     }
-    const result = await api.pastePrompt(text);
-    if (result && result.success) {
-      notify('Prompt pasted — click the site input first if nothing appeared', 'success');
-    } else {
-      notify((result && result.error) || 'Paste failed — try Ctrl+V after focusing the prompt box', 'error');
-    }
+    await sendPromptNow(text);
   };
 
   const handleCopyPrompt = async () => {
@@ -655,6 +702,22 @@ export function StudioBrowser({
           >
             <Icon name="Link" size={10} />Project links{recentLinks.length ? ` (${recentLinks.length})` : ''}
           </button>
+          <div className="flex items-center gap-2 shrink-0" data-testid="sendback-prefs">
+            <select
+              data-testid="sendback-mode"
+              value={sendPrefs.mode}
+              onChange={(e) => updateSendPrefs({ mode: e.target.value })}
+              className="bg-base-light dark:bg-base-dark border border-border-light dark:border-border-dark rounded-full px-2 py-0.5 text-[10px] font-bold outline-none"
+              title="How prompts sent to the page are written into its prompt box"
+            >
+              <option value="replace">Replace text</option>
+              <option value="append">Append text</option>
+            </select>
+            <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-textMuted-light dark:text-textMuted-dark cursor-pointer select-none" title="Press the site's send button after filling the prompt (off by default)">
+              <input type="checkbox" data-testid="sendback-submit" checked={sendPrefs.submit} onChange={(e) => updateSendPrefs({ submit: e.target.checked })} className="accent-cyan-500" />
+              Auto-submit
+            </label>
+          </div>
           {smartPaste ? (
             <div className="flex items-center gap-2 shrink-0" data-testid="smart-paste-bar">
               <span

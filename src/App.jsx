@@ -27,6 +27,7 @@ import { DeepBrain, FastBrain } from './engine/directorBrain';
 import { ImageBridge, VideoBridge } from './engine/llm';
 import { FightClub } from './components/fight/FightClub';
 import { buildCaptureItem, captureLabel } from './engine/capture';
+import { loadLastSite } from './engine/sendBack';
 import { StudioBrowser, STUDIO_BROWSER_SITES } from './components/browser/StudioBrowser';
 import { useSmartPaste } from './components/browser/useSmartPaste';
 import { DOCK_MAX_PUSH_RATIO, DOCK_MIN_RATIO, DOCK_SIDE_KEY, dockRatioFor, dockWidthPx, normalizeDockSide } from './engine/dockLayout';
@@ -2408,6 +2409,7 @@ export default function App() {
                   url: targetUrl,
                   promptText: text || '',
                   reuseSite: options.reuseSite !== false,
+                  fillText: typeof options.fillText === 'string' ? options.fillText : '',
                   nonce: Date.now()
               });
               setBrowserPanelOpen(true);
@@ -2445,6 +2447,16 @@ export default function App() {
               return () => setSubject(previous);
           };
           const smartPaste = useSmartPaste({ addToast, fallbackInsert: insertIntoEditorSubject, shortcutEnabled: browserPanelOpen });
+          const sendPromptToBrowser = (text) => {
+              const value = String(text || '').trim();
+              if (!value) { addToast('Nothing to send yet — write or generate a prompt first', 'error'); return; }
+              if (!(window.electronAPI && window.electronAPI.browser)) {
+                  fallbackCopy(value, () => addToast('Prompt copied — the Studio Browser is part of the desktop app', 'success'));
+                  return;
+              }
+              const site = loadLastSite(STUDIO_BROWSER_SITES);
+              openInAppBrowser(site.url, { promptText: value, reuseSite: true, fillText: value });
+          };
           const handleBrowserCapture = (target, payload) => {
               const item = buildCaptureItem(target, payload || {});
               if (!item) { addToast('Nothing to capture — select some text first', 'error'); return false; }
@@ -6245,6 +6257,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                seedUrl={studioBrowserSeed ? studioBrowserSeed.url : null}
                                seedNonce={studioBrowserSeed ? studioBrowserSeed.nonce : 0}
                                seedReuse={studioBrowserSeed ? studioBrowserSeed.reuseSite !== false : true}
+                               seedFill={studioBrowserSeed ? studioBrowserSeed.fillText || '' : ''}
                                projectId={activeProject.id}
                                memory={activeProject.browserMemory}
                                onMemoryChange={handleBrowserMemoryChange}
@@ -6319,7 +6332,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                )}
 
                {/* Performance Settings Modal */}
-               {showFightClub && <FightClub dock={{ side: browserDockSide, px: browserDockPx }} characters={globalCharacters} locations={globalLocations} incoming={fightHandoff} editorShot={editingIndex >= 0 && shots[editingIndex] ? { shot: shots[editingIndex], index: editingIndex, sceneId: activeSceneId, label: `Shot ${editingIndex + 1}` } : ((subject || '').trim() ? { shot: { id: '', subject, dialogues, selections }, index: -1, sceneId: activeSceneId, label: 'This prompt' } : null)} onClose={() => setShowFightClub(false)} onApply={applyFightClub} onUpdateShot={updateShotFromFight} />}
+               {showFightClub && <FightClub dock={{ side: browserDockSide, px: browserDockPx }} characters={globalCharacters} locations={globalLocations} incoming={fightHandoff} editorShot={editingIndex >= 0 && shots[editingIndex] ? { shot: shots[editingIndex], index: editingIndex, sceneId: activeSceneId, label: `Shot ${editingIndex + 1}` } : ((subject || '').trim() ? { shot: { id: '', subject, dialogues, selections }, index: -1, sceneId: activeSceneId, label: 'This prompt' } : null)} onClose={() => setShowFightClub(false)} onApply={applyFightClub} onUpdateShot={updateShotFromFight} onSendToBrowser={sendPromptToBrowser} />}
                {showSettings && (
                    <PerformanceSettingsModal
                        settings={perfSettings}
@@ -6861,6 +6874,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Lock" label={s.locked ? 'Unlock Shot' : 'Lock Shot'} action={() => toggleShotLock(i)} />
                                <MenuItem icon="Clipboard" label="Copy Prompt" action={() => { fallbackCopy(getFinalPromptText(s), () => addToast('Prompt copied ✓', 'success')); }} />
                                <MenuItem icon="Globe" label="Copy & Open Browser" action={() => { const text = getFinalPromptText(s); fallbackCopy(text, () => { openStudioBrowser(STUDIO_BROWSER_SITES[0].url, text); addToast('Prompt copied — paste in Studio Browser', 'success'); }); }} />
+                               <MenuItem icon="Send" label="Send to browser" action={() => sendPromptToBrowser(getFinalPromptText(s))} />
                                <MenuItem icon="MessageSquare" label="Send to MOKHA Agent" action={() => { window.dispatchEvent(new CustomEvent('mokha:sendToAgent', { detail: { text: `Shot ${i+1}: ${getFinalPromptText(s)}`, label: 'shot prompt' } })); closeCtxMenu(); addToast('Sent to MOKHA Agent ✓', 'success'); }} />
                                <MenuItem icon="Zap" label="Copy Shotified Prompt" action={() => { const compressed = shotifyPrompt(s.subject, s.selections, s.sfx, s.bgm, s.dialogues, s.mode || 'video', videoPlatform, s.negativePrompt); fallbackCopy(compressed, () => addToast(`Shotified prompt copied (${videoPlatform}) ✓`, 'success')); }} />
                                <MenuItem icon="Copy" label="Copy Shot" action={() => { copiedShotRef.current = JSON.parse(JSON.stringify(s)); addToast('Shot copied ✓', 'success'); }} />
@@ -6944,6 +6958,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Copy" label="Duplicate Shot" action={() => handleDuplicateShot(i)} />
                                <MenuItem icon="Clipboard" label="Copy Prompt" action={() => fallbackCopy(getFinalPromptText(s), () => addToast('Prompt copied ✓', 'success'))} />
                                <MenuItem icon="Globe" label="Copy & Open Browser" action={() => { const text = getFinalPromptText(s); fallbackCopy(text, () => { openStudioBrowser(STUDIO_BROWSER_SITES[0].url, text); addToast('Prompt copied — paste in Studio Browser', 'success'); }); }} />
+                               <MenuItem icon="Send" label="Send to browser" action={() => sendPromptToBrowser(getFinalPromptText(s))} />
                                <MenuItem icon="Zap" label="Copy Shotified Prompt" action={() => { const c = shotifyPrompt(s.subject, s.selections, s.sfx, s.bgm, s.dialogues, s.mode || 'video', videoPlatform, s.negativePrompt); fallbackCopy(c, () => addToast('Shotified prompt copied ✓', 'success')); }} />
                                <Divider />
                                <SubMenuWrapper submenuKey="fs-status" trigger={<MenuItem icon="Activity" label="Set Status" hasArrow action={() => {}} />}>
@@ -6983,6 +6998,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                </div>
                                <MenuItem icon="Clipboard" label="Copy Prompt" action={() => fallbackCopy(fav.text || fav.subject || '', () => addToast('Prompt copied ✓', 'success'))} />
                                <MenuItem icon="Globe" label="Copy & Open Browser" action={() => { const text = fav.text || fav.subject || ''; fallbackCopy(text, () => { openStudioBrowser(STUDIO_BROWSER_SITES[0].url, text); addToast('Prompt copied — paste in Studio Browser', 'success'); }); }} />
+                               <MenuItem icon="Send" label="Send to browser" action={() => sendPromptToBrowser(fav.text || fav.subject || '')} />
                                <MenuItem icon="Plus" label="Insert as New Shot" action={() => insertFavoriteAsShot(fav.id)} />
                                <MenuItem icon="Layers" label="Insert into All Scenes" action={() => insertFavoriteIntoAllScenes(fav.id)} />
                                <Divider />

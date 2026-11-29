@@ -3,6 +3,7 @@ const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const fs = require('fs');
 const isDev = require('electron-is-dev');
+const { buildFillScript } = require('./fill-prompt');
 
 let mainWindow;
 let splashWindow;
@@ -683,17 +684,25 @@ ipcMain.handle('browser:tab-restore', async (_event, snapshot) => {
   replaceStudioTabs(data.tabs, data.activeIndex);
   return { success: true, state: getStudioBrowserState() };
 });
-ipcMain.handle('browser:paste-prompt', async (_event, text) => {
+ipcMain.handle('browser:paste-prompt', async (_event, request) => {
+  const options = request && typeof request === 'object' ? request : { text: request };
+  const value = String(options.text || '');
+  if (!value) return { success: false, error: 'empty', copied: false };
+  clipboard.writeText(value);
   const view = ensureStudioBrowserView();
-  const value = String(text || '');
-  if (value) clipboard.writeText(value);
   try {
     view.webContents.focus();
-    view.webContents.paste();
+    const result = await view.webContents.executeJavaScript(
+      buildFillScript({ text: value, mode: options.mode, submit: options.submit === true }),
+      true
+    );
+    if (result && result.ok) {
+      return { success: true, method: result.method, submitted: !!result.submitted, copied: true };
+    }
+    return { success: false, error: (result && result.reason) || 'no-input', copied: true };
   } catch (error) {
-    return { success: false, error: error.message };
+    return { success: false, error: (error && error.message) || 'fill-failed', copied: true };
   }
-  return { success: true };
 });
 ipcMain.on('browser:copied', (event, payload) => {
   if (!isStudioBrowserSender(event.sender)) return;
