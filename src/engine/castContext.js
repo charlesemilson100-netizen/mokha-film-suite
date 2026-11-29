@@ -36,6 +36,11 @@ export function itemKey(type, id) {
   return `${type}:${id}`;
 }
 
+const isCovered = (text, description) => {
+  const needle = clean(description).toLowerCase();
+  return needle.length >= 8 && clean(text).toLowerCase().includes(needle);
+};
+
 export function resolveCast(promptText, { characters = [], locations = [] } = {}) {
   const text = String(promptText || '');
   const items = [];
@@ -43,14 +48,14 @@ export function resolveCast(promptText, { characters = [], locations = [] } = {}
     if (!char || !clean(char.name)) return;
     const mentioned = mentionsName(text, char.name);
     if (mentioned || char.alwaysSend) {
-      items.push({ key: itemKey('character', char.id || char.name), type: 'character', id: char.id, name: clean(char.name), reason: mentioned ? 'mentioned' : 'always' });
+      items.push({ key: itemKey('character', char.id || char.name), type: 'character', id: char.id, name: clean(char.name), reason: mentioned ? 'mentioned' : 'always', covered: isCovered(text, char.appearance) });
     }
   });
   locations.forEach((loc) => {
     if (!loc || !clean(loc.name)) return;
     const mentioned = mentionsName(text, loc.name);
     if (mentioned || loc.alwaysSend) {
-      items.push({ key: itemKey('location', loc.id || loc.name), type: 'location', id: loc.id, name: clean(loc.name), reason: mentioned ? 'mentioned' : 'always' });
+      items.push({ key: itemKey('location', loc.id || loc.name), type: 'location', id: loc.id, name: clean(loc.name), reason: mentioned ? 'mentioned' : 'always', covered: isCovered(text, loc.description) });
     }
   });
   return items;
@@ -58,7 +63,7 @@ export function resolveCast(promptText, { characters = [], locations = [] } = {}
 
 export function buildCastBlock(items, { characters = [], locations = [] } = {}, excludedKeys = []) {
   const skip = new Set(excludedKeys);
-  const chosen = (items || []).filter((item) => !skip.has(item.key));
+  const chosen = (items || []).filter((item) => !skip.has(item.key) && !item.covered);
   const charLines = [];
   const locLines = [];
   chosen.forEach((item) => {

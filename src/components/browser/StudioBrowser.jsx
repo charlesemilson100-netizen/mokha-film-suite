@@ -536,7 +536,7 @@ export function StudioBrowser({
 
   const activeTab = tabs.find((tab) => tab.id === activeTabId) || null;
   const currentUrl = (activeTab && activeTab.url) || '';
-  const castSource = typeof getRefineSource === 'function' ? String(getRefineSource() || '') : '';
+  const castSource = [readPrompt(), typeof getRefineSource === 'function' ? getRefineSource() : ''].filter(Boolean).join('\n');
   const castItems = resolveCast(castSource, { characters, locations });
   const castTokens = estimateTokens(buildCastBlock(castItems, { characters, locations }, castExcluded));
   const currentlyPinned = isPinned(pins, currentUrl);
@@ -858,7 +858,7 @@ export function StudioBrowser({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 px-3 pb-2 overflow-x-auto custom-scrollbar" data-testid="ai-row">
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2" data-testid="ai-row">
           <span className="text-[9px] font-black uppercase tracking-widest text-textMuted-light dark:text-textMuted-dark shrink-0">
             AI assist
           </span>
@@ -915,7 +915,7 @@ export function StudioBrowser({
           </div>
         )}
 
-        <div className="flex items-center gap-2 px-3 pb-2 overflow-x-auto custom-scrollbar" data-testid="cast-row">
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2" data-testid="cast-row">
           <span className="text-[9px] font-black uppercase tracking-widest text-textMuted-light dark:text-textMuted-dark shrink-0" title="Characters and locations sent along with your prompt so the AI keeps them consistent">
             Cast
           </span>
@@ -932,9 +932,9 @@ export function StudioBrowser({
                   data-active={off ? 'false' : 'true'}
                   onClick={() => toggleCastItem(item.key)}
                   className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold transition-colors ${off ? 'border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark line-through opacity-60' : item.type === 'location' ? 'border-amber-500/40 text-amber-500 bg-amber-500/10' : 'border-violet-500/40 text-violet-400 bg-violet-500/10'}`}
-                  title={`${item.reason === 'always' ? 'Always sent' : 'Mentioned in the prompt'} — click to ${off ? 'include' : 'leave out'}`}
+                  title={`${item.covered ? 'Already described in the prompt' : item.reason === 'always' ? 'Always sent' : 'Mentioned in the prompt'} — click to ${off ? 'include' : 'leave out'}`}
                 >
-                  {item.name}
+                  {item.name}{item.covered ? ' ✓' : ''}
                 </button>
               );
             })

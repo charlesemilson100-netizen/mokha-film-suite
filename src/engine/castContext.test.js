@@ -56,6 +56,21 @@ describe('buildCastBlock and applyCast', () => {
   });
 });
 
+describe('cast already in the prompt', () => {
+  const characters = [{ id: 'c1', name: 'Mira', role: 'Hero', appearance: 'tall woman, silver bob haircut' }];
+  test('items whose description is already in the text are marked covered and skipped', () => {
+    const text = 'Characters: Mira, tall woman, silver bob haircut. Mira runs.';
+    const items = resolveCast(text, { characters });
+    expect(items[0].covered).toBe(true);
+    expect(buildCastBlock(items, { characters })).toBe('');
+  });
+  test('items not yet described are kept', () => {
+    const items = resolveCast('Mira runs.', { characters });
+    expect(items[0].covered).toBe(false);
+    expect(buildCastBlock(items, { characters })).toContain('silver bob haircut');
+  });
+});
+
 describe('cast prefs', () => {
   const makeStorage = (data = {}) => ({ getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => { data[k] = v; } });
   test('default is append, saved value round-trips, junk falls back', () => {
