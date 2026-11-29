@@ -28,6 +28,7 @@ import { ImageBridge, VideoBridge } from './engine/llm';
 import { FightClub } from './components/fight/FightClub';
 import { buildCaptureItem, captureLabel } from './engine/capture';
 import { loadLastSite } from './engine/sendBack';
+import { REFINE_ACTIONS } from './engine/refine';
 import { StudioBrowser, STUDIO_BROWSER_SITES } from './components/browser/StudioBrowser';
 import { useSmartPaste } from './components/browser/useSmartPaste';
 import { DOCK_MAX_PUSH_RATIO, DOCK_MIN_RATIO, DOCK_SIDE_KEY, dockRatioFor, dockWidthPx, normalizeDockSide } from './engine/dockLayout';
@@ -2411,6 +2412,7 @@ export default function App() {
                   promptText: text || '',
                   reuseSite: options.reuseSite !== false,
                   fillText: typeof options.fillText === 'string' ? options.fillText : '',
+                  refineAction: typeof options.refineAction === 'string' ? options.refineAction : '',
                   nonce: Date.now()
               });
               setBrowserPanelOpen(true);
@@ -2448,6 +2450,25 @@ export default function App() {
               return () => setSubject(previous);
           };
           const smartPaste = useSmartPaste({ addToast, fallbackInsert: insertIntoEditorSubject, shortcutEnabled: browserPanelOpen });
+          const getRefineSource = () => (String(subject || '').trim() || String(prompt || '').trim());
+          const applyBrowserResult = (text, mode) => {
+              const incoming = String(text || '').trim();
+              if (!incoming) return false;
+              const previous = subject;
+              setSubject(() => {
+                  const current = String(previous || '').trim();
+                  return mode === 'replace' || !current ? incoming : `${current}\n${incoming}`;
+              });
+              if (projects.length > 0 && currentView !== 'editor') setCurrentView('editor');
+              addToast(mode === 'replace' ? 'Shot prompt replaced ✓' : 'Added to the shot prompt ✓', 'success', undefined, { action: { label: 'Undo', onClick: () => setSubject(previous) } });
+              return true;
+          };
+          const refineFromEditor = (actionId) => {
+              if (!getRefineSource()) { addToast('Write or build a prompt first, then refine it', 'error'); return; }
+              if (!(window.electronAPI && window.electronAPI.browser)) { addToast('AI refine uses the Studio Browser, which is part of the desktop app', 'info'); return; }
+              const site = loadLastSite(STUDIO_BROWSER_SITES);
+              openInAppBrowser(site.url, { promptText: '', reuseSite: true, refineAction: actionId });
+          };
           const sendPromptToBrowser = (text) => {
               const value = String(text || '').trim();
               if (!value) { addToast('Nothing to send yet — write or generate a prompt first', 'error'); return; }
@@ -4390,6 +4411,14 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                           <textarea readOnly value={prompt} onContextMenu={(e) => openCtxMenu(e, 'prompt-output', { sceneId: activeSceneId })} placeholder="Build a prompt or select a shot..." className={`w-full h-full bg-input-light dark:bg-input-dark border text-textMain-light dark:text-textMain-dark rounded-lg p-2.5 outline-none resize-none font-mono text-xs custom-scrollbar shadow-inner ${editingIndex >= 0 ? 'border-primary' : 'border-border-light dark:border-border-dark'}`} />
                                       )}
                                   </div>
+                                  {(subject || prompt) && window.electronAPI && window.electronAPI.browser && (
+                                      <div className="flex items-center gap-1.5 flex-wrap mt-1.5" data-testid="editor-refine-row">
+                                          <span className="text-[9px] font-black uppercase tracking-widest text-textMuted-light dark:text-textMuted-dark">AI refine</span>
+                                          {REFINE_ACTIONS.filter(a => !a.custom).map(a => (
+                                              <button key={a.id} data-testid="editor-refine-chip" data-action={a.id} onClick={() => refineFromEditor(a.id)} className="px-2 py-0.5 rounded-full border border-cyan-500/30 text-cyan-500 text-[10px] font-bold hover:bg-cyan-500/10 transition-colors" title="Send this prompt to your AI site with this instruction, then review the reply">{a.label}</button>
+                                          ))}
+                                      </div>
+                                  )}
                               </div>
                           </div>
 
@@ -4927,6 +4956,10 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                                    <input value={char.role} onChange={e => updateGlobalCharacter(char.id, 'role', e.target.value)} className="w-1/2 bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-accent text-textMuted-light dark:text-textMuted-dark p-1 text-sm outline-none ml-2" placeholder="Role"/>
                                                </div>
                                                <input value={char.appearance} onChange={e => updateGlobalCharacter(char.id, 'appearance', e.target.value)} className="w-full bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-accent text-textMuted-light dark:text-textMuted-dark p-1 text-sm outline-none" placeholder="Appearance descriptors"/>
+                                               <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-textMuted-light dark:text-textMuted-dark cursor-pointer select-none self-start" title="Attach this character's description whenever you send a prompt to the Studio Browser">
+                                                   <input type="checkbox" data-testid="char-always-send" checked={!!char.alwaysSend} onChange={e => updateGlobalCharacter(char.id, 'alwaysSend', e.target.checked)} className="accent-cyan-500" />
+                                                   Always send to AI
+                                               </label>
                                                <button onClick={() => removeGlobalCharacter(char.id)} className="absolute top-2 right-2 text-textMuted-light hover:text-red-500 dark:text-textMuted-dark dark:hover:text-red-400 p-1 opacity-0 group-hover:opacity-100 transition-opacity bg-panel-light dark:bg-panel-dark rounded"><Icon name="Trash2" size={14} /></button>
                                            </div>
                                        ))
@@ -4973,6 +5006,10 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                            <div key={loc.id} className="flex flex-col gap-2 bg-input-light dark:bg-input-dark p-3 rounded-xl border border-border-light dark:border-border-dark shadow-sm group relative">
                                                <input value={loc.name} onChange={e => updateGlobalLocation(loc.id, 'name', e.target.value)} className="w-3/4 bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-amber-500 text-textMain-light dark:text-textMain-dark p-1 text-sm font-bold outline-none" placeholder="Name"/>
                                                <input value={loc.description} onChange={e => updateGlobalLocation(loc.id, 'description', e.target.value)} className="w-full bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-amber-500 text-textMuted-light dark:text-textMuted-dark p-1 text-sm outline-none" placeholder="Detailed description"/>
+                                               <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-textMuted-light dark:text-textMuted-dark cursor-pointer select-none self-start" title="Attach this location's description whenever you send a prompt to the Studio Browser">
+                                                   <input type="checkbox" data-testid="loc-always-send" checked={!!loc.alwaysSend} onChange={e => updateGlobalLocation(loc.id, 'alwaysSend', e.target.checked)} className="accent-cyan-500" />
+                                                   Always send to AI
+                                               </label>
                                                <button onClick={() => removeGlobalLocation(loc.id)} className="absolute top-2 right-2 text-textMuted-light hover:text-red-500 dark:text-textMuted-dark dark:hover:text-red-400 p-1 opacity-0 group-hover:opacity-100 transition-opacity bg-panel-light dark:bg-panel-dark rounded"><Icon name="Trash2" size={14} /></button>
                                            </div>
                                        ))
@@ -6259,6 +6296,11 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                seedNonce={studioBrowserSeed ? studioBrowserSeed.nonce : 0}
                                seedReuse={studioBrowserSeed ? studioBrowserSeed.reuseSite !== false : true}
                                seedFill={studioBrowserSeed ? studioBrowserSeed.fillText || '' : ''}
+                               seedRefine={studioBrowserSeed ? studioBrowserSeed.refineAction || '' : ''}
+                               characters={globalCharacters}
+                               locations={globalLocations}
+                               getRefineSource={getRefineSource}
+                               onApplyResult={applyBrowserResult}
                                projectId={activeProject.id}
                                memory={activeProject.browserMemory}
                                onMemoryChange={handleBrowserMemoryChange}

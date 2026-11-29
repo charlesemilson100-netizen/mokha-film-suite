@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const isDev = require('electron-is-dev');
 const { buildFillScript } = require('./fill-prompt');
+const { buildReadScript } = require('./read-result');
 
 let mainWindow;
 let splashWindow;
@@ -725,6 +726,21 @@ ipcMain.handle('browser:get-selection', async () => {
     return { success: true, text: String(text || '') };
   } catch (error) {
     return { success: false, text: '', error: (error && error.message) || String(error) };
+  }
+});
+
+ipcMain.handle('browser:read-result', async () => {
+  const view = ensureStudioBrowserView();
+  try {
+    const result = await view.webContents.executeJavaScript(buildReadScript(), true);
+    return {
+      success: !!(result && result.ok && result.text),
+      text: String((result && result.text) || ''),
+      source: (result && result.source) || 'none',
+      generating: !!(result && result.generating)
+    };
+  } catch (error) {
+    return { success: false, text: '', source: 'none', generating: false, error: (error && error.message) || String(error) };
   }
 });
 
