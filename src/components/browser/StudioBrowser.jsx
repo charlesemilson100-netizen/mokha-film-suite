@@ -29,7 +29,11 @@ export function StudioBrowser({
   initialUrl,
   seedPrompt,
   onClose,
-  onToast
+  onToast,
+  panelMode = 'half',
+  onPanelModeChange,
+  onSendToEditor,
+  suspended = false
 }) {
   const api = getBrowserApi();
   const viewportRef = useRef(null);
@@ -86,6 +90,39 @@ export function StudioBrowser({
     if (seedPrompt) setLastPrompt(seedPrompt);
   }, [seedPrompt]);
 
+  // When the panel mode changes, re-sync BrowserView bounds after layout.
+  useEffect(() => {
+    const t = setTimeout(() => { reportBounds(); }, 80);
+    return () => clearTimeout(t);
+  }, [panelMode, reportBounds]);
+
+  // Hide native BrowserView while HTML overlays are open (BrowserView paints above DOM).
+  useEffect(() => {
+    if (!api || !bootedRef.current) return undefined;
+    if (suspended) {
+      api.hide().catch(() => {});
+      return undefined;
+    }
+    let cancelled = false;
+    (async () => {
+      const bounds = await reportBounds();
+      if (cancelled) return;
+      await api.show(bounds || undefined);
+    })().catch(() => {});
+    return () => { cancelled = true; };
+  }, [suspended, api, reportBounds]);
+
+  // Navigate when the seed URL changes while the panel stays mounted.
+  useEffect(() => {
+    if (!api || !initialUrl || !bootedRef.current) return;
+    api.navigate(initialUrl).then(() => {
+      setUrlDraft(initialUrl);
+      return reportBounds();
+    }).catch((err) => {
+      if (!isAbortError(err)) notify('Navigation failed', 'error');
+    });
+  }, [initialUrl]);
+
   // Mount once: show BrowserView, navigate to the seed URL, subscribe to state.
   useEffect(() => {
     if (!api) return undefined;
@@ -139,7 +176,6 @@ export function StudioBrowser({
       resizeObserver.observe(viewportRef.current);
     }
 
-    // Defer a second bounds sync after layout settles
     const t = setTimeout(() => { reportBounds(); }, 120);
 
     return () => {
@@ -151,7 +187,6 @@ export function StudioBrowser({
       bootedRef.current = false;
       api.hide().catch(() => {});
     };
-    // Mount once per StudioBrowser instance (App remounts via seed nonce when launching).
   }, [api]);
 
   const handleNavigateSubmit = async (event) => {
@@ -187,7 +222,7 @@ export function StudioBrowser({
     if (!api) {
       try {
         await navigator.clipboard.writeText(text);
-        notify('Prompt copied — paste with Ctrl+V in your browser', 'success');
+        notify('Prompt copied — paste with Ctrl+V in Studio Browser (desktop app)', 'success');
       } catch {
         notify('Could not copy prompt', 'error');
       }
@@ -216,6 +251,36 @@ export function StudioBrowser({
     }
   };
 
+  const handleSendToEditor = async () => {
+    if (typeof onSendToEditor !== 'function') return;
+    let text = '';
+    if (api && typeof api.getSelection === 'function') {
+      try {
+        const result = await api.getSelection();
+        text = String((result && result.text) || '').trim();
+      } catch (_) {
+        text = '';
+      }
+    }
+    if (!text) {
+      try {
+        text = String(await navigator.clipboard.readText() || '').trim();
+      } catch {
+        text = '';
+      }
+    }
+    if (!text) {
+      notify('Select text on the page (or copy it), then click Send to Editor', 'error');
+      return;
+    }
+    onSendToEditor(text);
+    notify('Sent selection to editor ✓', 'success');
+  };
+
+  const setMode = (mode) => {
+    if (typeof onPanelModeChange === 'function') onPanelModeChange(mode);
+  };
+
   if (!api) {
     return (
       <div className="flex flex-col h-full w-full bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark rounded-xl overflow-hidden">
@@ -231,22 +296,19 @@ export function StudioBrowser({
         <div className="flex-1 flex flex-col items-center justify-center gap-4 p-8 text-center">
           <Icon name="Monitor" size={40} className="text-primary" />
           <p className="text-sm text-textMuted-light dark:text-textMuted-dark max-w-md">
-            Studio Browser runs inside the MOKHA FILM Suite desktop app so you can open Higgsfield, ImagineArt, Midjourney and other AI tools without leaving.
+            Studio Browser runs inside the MOKHA FILM Suite desktop app so links never leave the app.
           </p>
           <p className="text-xs text-textMuted-light dark:text-textMuted-dark">
-            Open the installed desktop app (or run <span className="font-mono">npm run electron-start</span>) to use the embedded browser.
+            Open the installed desktop app (or run <span className="font-mono">npm run electron-dev</span>) to use the embedded browser.
           </p>
           <div className="flex flex-wrap gap-2 justify-center mt-2">
             {STUDIO_BROWSER_SITES.map((site) => (
-              <a
+              <span
                 key={site.id}
-                href={site.url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-[10px] font-bold px-3 py-1.5 rounded-full border border-border-light dark:border-border-dark hover:border-primary/50 hover:text-primary transition-colors"
+                className="text-[10px] font-bold px-3 py-1.5 rounded-full border border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark"
               >
                 {site.label}
-              </a>
+              </span>
             ))}
           </div>
         </div>
@@ -289,7 +351,29 @@ export function StudioBrowser({
             </button>
           </form>
 
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMode('half')}
+              className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition-colors ${panelMode === 'half' || panelMode === 'custom' ? 'bg-primary/15 text-primary border-primary/40' : 'border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark'}`}
+              title="Half panel"
+            >
+              <span className="inline-flex items-center gap-1"><Icon name="Columns" size={12} />Half</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('full')}
+              className={`px-2 py-1.5 rounded-lg text-[10px] font-bold border transition-colors ${panelMode === 'full' ? 'bg-primary/15 text-primary border-primary/40' : 'border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark'}`}
+              title="Full panel"
+            >
+              <span className="inline-flex items-center gap-1"><Icon name="Maximize" size={12} />Full</span>
+            </button>
+          </div>
+
           <div className="flex items-center gap-1.5 shrink-0">
+            <button type="button" onClick={handleSendToEditor} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500/15 text-cyan-500 border border-cyan-500/30 hover:bg-cyan-500/25 transition-colors" title="Send selected/copied text to the editor">
+              <span className="inline-flex items-center gap-1"><Icon name="Send" size={12} />Send to Editor</span>
+            </button>
             <button type="button" onClick={handleCopyPrompt} className="px-3 py-1.5 rounded-lg text-xs font-bold border border-border-light dark:border-border-dark hover:border-primary/40 transition-colors" title="Copy current prompt">
               Copy
             </button>
@@ -327,7 +411,7 @@ export function StudioBrowser({
             {isLoading ? 'Loading…' : title}
           </p>
           <p className="text-[9px] text-textMuted-light dark:text-textMuted-dark shrink-0">
-            Focus a prompt box on the site, then click Paste Prompt
+            Select text → Send to Editor · or Paste Prompt into the site
           </p>
         </div>
       </div>

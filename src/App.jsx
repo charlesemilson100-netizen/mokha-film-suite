@@ -84,7 +84,7 @@ export default function App() {
           const [showOnboardingTour, setShowOnboardingTour] = React.useState(() => !localStorage.getItem('mokha_onboarding_done'));
           const [onboardingStep, setOnboardingStep] = React.useState(0);
           const ONBOARDING_STEPS = [
-              { title: 'Welcome to MOKHA FILM Suite v2.0 🎬', body: 'The professional AI director toolkit for building cinematic shot sequences, scenes, and full movie scripts — 100% offline.', icon: 'Clapperboard', highlight: null },
+              { title: `Welcome to MOKHA FILM Suite v${APP_VERSION}`, body: 'The professional AI director toolkit for building cinematic shot sequences, scenes, and full movie scripts — 100% offline.', icon: 'Clapperboard', highlight: null },
               { title: 'Build Your Shot', body: 'Use the left panel to set your shot type, lens, lighting, camera movement, and more. The prompt preview updates in real time.', icon: 'Camera', highlight: null },
               { title: 'Quick Shot Presets', body: 'Click any preset to instantly fill all visual parameters. Right-click a preset for more options like applying to all shots or saving as custom.', icon: 'Wand2', highlight: null },
               { title: 'Scene Manager', body: 'Organize shots into scenes on the right panel. Right-click any shot or scene for a full action menu — director styles, color tags, move, duplicate and more.', icon: 'Film', highlight: null },
@@ -212,6 +212,15 @@ export default function App() {
 
           const [currentView, setCurrentView] = useState('dashboard');
           const [studioBrowserSeed, setStudioBrowserSeed] = useState(null); // { url, promptText, nonce }
+          const [browserPanelOpen, setBrowserPanelOpen] = useState(false);
+          const [browserPanelMode, setBrowserPanelMode] = useState(() => localStorage.getItem('mokha_browser_panel_mode') || 'half');
+          const [browserPanelWidthRatio, setBrowserPanelWidthRatio] = useState(() => {
+              const saved = parseFloat(localStorage.getItem('mokha_browser_panel_width') || '');
+              return Number.isFinite(saved) && saved >= 0.25 && saved <= 0.95 ? saved : 0.5;
+          });
+          const browserResizeRef = useRef(null);
+          useEffect(() => { localStorage.setItem('mokha_browser_panel_mode', browserPanelMode); }, [browserPanelMode]);
+          useEffect(() => { localStorage.setItem('mokha_browser_panel_width', String(browserPanelWidthRatio)); }, [browserPanelWidthRatio]);
           const [projects, setProjects] = useState(() => {
               const saved = localStorage.getItem('mokha_projects');
               let parsed = null;
@@ -2339,14 +2348,72 @@ export default function App() {
               if (shots.length > 0) return getActiveSceneScript();
               return prompt || '';
           };
-          const openStudioBrowser = (url, promptText) => {
-              const text = typeof promptText === 'string' ? promptText : getStudioBrowserPromptText();
+          const openInAppBrowser = (url, options = {}) => {
+              const text = typeof options.promptText === 'string'
+                  ? options.promptText
+                  : getStudioBrowserPromptText();
+              const targetUrl = url
+                  || (studioBrowserSeed && studioBrowserSeed.url)
+                  || (STUDIO_BROWSER_SITES[0] && STUDIO_BROWSER_SITES[0].url)
+                  || 'https://higgsfield.ai/';
               setStudioBrowserSeed({
-                  url: url || (STUDIO_BROWSER_SITES[0] && STUDIO_BROWSER_SITES[0].url) || 'https://higgsfield.ai/',
+                  url: targetUrl,
                   promptText: text || '',
                   nonce: Date.now()
               });
-              setCurrentView('browser');
+              setBrowserPanelOpen(true);
+          };
+          const openStudioBrowser = (url, promptText) => {
+              openInAppBrowser(url, { promptText: typeof promptText === 'string' ? promptText : undefined });
+          };
+          const closeStudioBrowser = () => {
+              if (window.electronAPI && window.electronAPI.browser) {
+                  window.electronAPI.browser.hide().catch(() => {});
+              }
+              setBrowserPanelOpen(false);
+          };
+          const handleSendBrowserTextToEditor = (text) => {
+              const incoming = String(text || '').trim();
+              if (!incoming) return;
+              setSubject((prev) => {
+                  const current = String(prev || '').trim();
+                  return current ? `${current}\n${incoming}` : incoming;
+              });
+              if (projects.length > 0) setCurrentView('editor');
+              setTimeout(() => {
+                  if (textareaRef.current) textareaRef.current.focus();
+              }, 60);
+          };
+          const handleBrowserPanelModeChange = (mode) => {
+              if (mode === 'half') {
+                  setBrowserPanelMode('half');
+                  setBrowserPanelWidthRatio(0.5);
+              } else if (mode === 'full') {
+                  setBrowserPanelMode('full');
+                  setBrowserPanelWidthRatio(0.96);
+              } else {
+                  setBrowserPanelMode(mode);
+              }
+          };
+          const startBrowserPanelResize = (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              const startX = event.clientX;
+              const startRatio = browserPanelMode === 'full' ? 0.96 : browserPanelWidthRatio;
+              setBrowserPanelMode('custom');
+              const onMove = (e) => {
+                  const delta = startX - e.clientX;
+                  const next = Math.min(0.95, Math.max(0.28, startRatio + delta / window.innerWidth));
+                  setBrowserPanelWidthRatio(next);
+              };
+              const onUp = () => {
+                  window.removeEventListener('mousemove', onMove);
+                  window.removeEventListener('mouseup', onUp);
+                  browserResizeRef.current = null;
+              };
+              browserResizeRef.current = { onMove, onUp };
+              window.addEventListener('mousemove', onMove);
+              window.addEventListener('mouseup', onUp);
           };
           const openStudioBrowserWithPrompt = (url) => {
               const text = shots.length > 0 ? getActiveSceneScript() : (prompt || '');
@@ -2356,9 +2423,17 @@ export default function App() {
               });
           };
           useEffect(() => {
-              if (!window.electronAPI || !window.electronAPI.browser || !window.electronAPI.browser.onMenuOpen) return undefined;
-              return window.electronAPI.browser.onMenuOpen(() => openStudioBrowser());
+              if (!window.electronAPI || !window.electronAPI.browser) return undefined;
+              const unsubs = [];
+              if (window.electronAPI.browser.onMenuOpen) {
+                  unsubs.push(window.electronAPI.browser.onMenuOpen(() => openStudioBrowser()));
+              }
+              if (window.electronAPI.browser.onOpenUrl) {
+                  unsubs.push(window.electronAPI.browser.onOpenUrl((url) => openInAppBrowser(url)));
+              }
+              return () => { unsubs.forEach((fn) => { if (typeof fn === 'function') fn(); }); };
           }, []);
+          const browserViewSuspended = !!(showSettings || showApiSettingsModal || showCommandPalette || showFightClub || showVideoPreviewModal || showImageGenModal || showHistoryPanel || showFavoritesPanel);
           const copyMovieToClipboard = () => { fallbackCopy(generateMovieScript(), () => { setMovieCopied(true); setTimeout(() => setMovieCopied(false), 2000); }); };
           
           const handleExportCSV = () => {
@@ -2563,8 +2638,8 @@ export default function App() {
                               <Icon name="Edit2" size={20} className={currentView === 'editor' ? "text-white" : "shrink-0"} />
                               {isSidebarOpen && <span className="font-bold truncate">{activeProject?.name || 'Editor'}</span>}
                           </button>
-                          <button onClick={() => openStudioBrowser()} className={`flex items-center space-x-3 p-2.5 rounded-xl transition-all ${currentView === 'browser' ? 'bg-primary text-white shadow-md' : 'text-textMuted-light dark:text-textMuted-dark hover:bg-input-light dark:hover:bg-border-dark hover:text-textMain-light dark:hover:text-textMain-dark'}`} title="Studio Browser">
-                              <Icon name="Globe" size={20} className={currentView === 'browser' ? "text-white" : "shrink-0 text-cyan-500"} />
+                          <button onClick={() => openStudioBrowser()} className={`flex items-center space-x-3 p-2.5 rounded-xl transition-all ${browserPanelOpen ? 'bg-primary text-white shadow-md' : 'text-textMuted-light dark:text-textMuted-dark hover:bg-input-light dark:hover:bg-border-dark hover:text-textMain-light dark:hover:text-textMain-dark'}`} title="Studio Browser (in-app)">
+                              <Icon name="Globe" size={20} className={browserPanelOpen ? "text-white" : "shrink-0 text-cyan-500"} />
                               {isSidebarOpen && <span className="font-bold">Studio Browser</span>}
                           </button>
                       </div>
@@ -3369,22 +3444,8 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
               )}
                {!isFocusMode && <Sidebar />}
                <StoryboardPDF />
-               <div className={`flex-1 flex flex-col h-full overflow-hidden ${currentView === 'browser' ? 'p-2' : 'p-4'}`}>
-               {currentView === 'browser' ? (
-                  <StudioBrowser
-                      key={(studioBrowserSeed && studioBrowserSeed.nonce) || 'studio-browser'}
-                      initialUrl={(studioBrowserSeed && studioBrowserSeed.url) || STUDIO_BROWSER_SITES[0].url}
-                      seedPrompt={(studioBrowserSeed && studioBrowserSeed.promptText) || ''}
-                      getPromptText={getStudioBrowserPromptText}
-                      onToast={(msg, type) => addToast(msg, type)}
-                      onClose={() => {
-                          if (window.electronAPI && window.electronAPI.browser) {
-                              window.electronAPI.browser.hide().catch(() => {});
-                          }
-                          setCurrentView(activeProject ? 'editor' : 'dashboard');
-                      }}
-                  />
-               ) : currentView === 'dashboard' ? (
+               <div className="flex-1 flex flex-col h-full overflow-hidden p-4">
+               {currentView === 'dashboard' ? (
                   <div className="max-w-6xl mx-auto space-y-8 w-full overflow-y-auto custom-scrollbar pr-2">
                       <header className="flex flex-col md:flex-row md:items-center justify-between space-y-4 md:space-y-0 pb-6 border-b border-border-light dark:border-border-dark">
                           <div>
@@ -3591,6 +3652,10 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                 <Icon name="Brain" size={14} /> <span>{t('trainStyle')}</span>
                             </button>
                         )}
+                        <button onClick={() => openStudioBrowser()} className={`p-1.5 rounded-lg shadow-sm border transition-colors flex items-center gap-1.5 px-2.5 ${browserPanelOpen ? 'bg-cyan-500/20 text-cyan-500 border-cyan-500/40' : 'bg-input-light dark:bg-input-dark text-textMuted-light dark:text-textMuted-dark hover:text-cyan-500 hover:bg-base-light dark:hover:bg-border-dark border-border-light dark:border-border-dark'}`} title="Studio Browser (in-app)">
+                            <Icon name="Globe" size={14} />
+                            <span className="text-[10px] font-bold hidden xl:inline">Browser</span>
+                        </button>
                         <button onClick={() => setIsFocusMode(!isFocusMode)} className="p-1.5 rounded-lg bg-input-light dark:bg-input-dark text-textMuted-light dark:text-textMuted-dark hover:text-textMain-light dark:hover:text-textMain-dark hover:bg-base-light dark:hover:bg-border-dark transition-colors shadow-sm border border-border-light dark:border-border-dark" title="Focus Mode">
                             <Icon name={isFocusMode ? "Minimize" : "Maximize"} size={14} />
                         </button>
@@ -5588,6 +5653,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                    saveVideoSettings={saveVideoSettings}
                    imageSettings={imageSettings}
                    saveImageSettings={saveImageSettings}
+                   onOpenLink={(url) => { setShowApiSettingsModal(false); openInAppBrowser(url); }}
                />}
 
                {/* ⚡ AI VIDEO PREVIEW MODAL */}
@@ -5720,7 +5786,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                            </div>
                                        )}
                                        <div className="flex gap-2">
-                                           <a href={imageGenState.url} download={`mokha-image-${Date.now()}.png`} target="_blank" rel="noopener noreferrer"
+                                           <a href={imageGenState.url} download={`mokha-image-${Date.now()}.png`}
                                                className="flex-1 py-2.5 rounded-lg text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center gap-2 transition-all">
                                                <Icon name="FileDown" size={15}/>Download
                                            </a>
@@ -6006,6 +6072,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                    saveVideoSettings={saveVideoSettings}
                    imageSettings={imageSettings}
                    saveImageSettings={saveImageSettings}
+                   onOpenLink={(url) => openInAppBrowser(url)}
                    appActions={{
                        projects, setProjects, activeProjectId, setActiveProjectId,
                        scenes, updateActiveProjectScenes, activeSceneId, setActiveSceneId,
@@ -6035,6 +6102,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                    globalCharacters={globalCharacters}
                    onCommand={(cmd, arg) => {
                        if (cmd === 'navigate') setCurrentView(arg);
+                       else if (cmd === 'browser') openStudioBrowser();
                        else if (cmd === 'library') setShowPromptLibraryModal(true);
                        else if (cmd === 'story') setShowStoryEngineModal(true);
                        else if (cmd === 'newProject') handleCreateProject();
@@ -6053,6 +6121,39 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        else if (cmd === 'fastBrain') { handleBrainModeChange('fast'); }
                    }}
                />
+
+               {/* In-app Studio Browser dockable panel */}
+               {browserPanelOpen && (
+                   <div
+                       className="fixed inset-y-0 right-0 z-[9200] flex pointer-events-none"
+                       style={{
+                           width: browserPanelMode === 'full'
+                               ? '100%'
+                               : `${Math.round((browserPanelMode === 'half' ? 0.5 : browserPanelWidthRatio) * 100)}%`,
+                           maxWidth: '100%'
+                       }}
+                   >
+                       <div
+                           className="w-1.5 shrink-0 cursor-col-resize pointer-events-auto bg-transparent hover:bg-cyan-500/40 active:bg-cyan-500/60 transition-colors"
+                           onMouseDown={startBrowserPanelResize}
+                           title="Drag to resize"
+                       />
+                       <div className="flex-1 min-w-0 h-full p-2 pointer-events-auto">
+                           <StudioBrowser
+                               key="studio-browser-panel"
+                               initialUrl={(studioBrowserSeed && studioBrowserSeed.url) || STUDIO_BROWSER_SITES[0].url}
+                               seedPrompt={(studioBrowserSeed && studioBrowserSeed.promptText) || ''}
+                               getPromptText={getStudioBrowserPromptText}
+                               panelMode={browserPanelMode}
+                               onPanelModeChange={handleBrowserPanelModeChange}
+                               onSendToEditor={handleSendBrowserTextToEditor}
+                               suspended={browserViewSuspended}
+                               onToast={(msg, type) => addToast(msg, type)}
+                               onClose={closeStudioBrowser}
+                           />
+                       </div>
+                   </div>
+               )}
 
                {/* Feature 3 — Prompt History Drawer */}
                {showHistoryPanel && (
@@ -6120,6 +6221,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        setDeepBrainModelId={setDeepBrainModelId}
                        onBrainModeChange={handleBrainModeChange}
                        updateAvailable={updateAvailable}
+                       onOpenLink={(url) => { setShowSettings(false); openInAppBrowser(url); }}
                        onSave={(saved) => {
                            setPerfSettings(saved);
                            addToast('Performance settings saved ✓', 'success');

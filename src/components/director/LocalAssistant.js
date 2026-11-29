@@ -6,7 +6,7 @@ import { LLMBridge, runChain } from '../../engine/llm';
 import { DIRECTOR_PROFILE_KEY, PROFILE_QUESTIONS, buildProfileContext, buildSnapshot, loadAgentMemory, loadDirectorProfile, saveAgentMemory, saveDirectorProfile } from '../../engine/memory';
 import { buildProjectSnapshot } from '../../engine/snapshot';
 
-export const LocalAssistant = ({ currentView, activeInputTab, setShowStoryEngineModal, setShowPromptLibraryModal, appActions, videoSettings: videoSettingsProp, saveVideoSettings: saveVideoSettingsProp, imageSettings: imageSettingsProp, saveImageSettings: saveImageSettingsProp, brainMode, deepBrainEngineRef }) => {
+export const LocalAssistant = ({ currentView, activeInputTab, setShowStoryEngineModal, setShowPromptLibraryModal, appActions, videoSettings: videoSettingsProp, saveVideoSettings: saveVideoSettingsProp, imageSettings: imageSettingsProp, saveImageSettings: saveImageSettingsProp, brainMode, deepBrainEngineRef, onOpenLink }) => {
             // Use passed props with fallback defaults
             const videoSettings = videoSettingsProp || { provider: 'runway', apiKey: '', duration: 5, ratio: '16:9' };
             const saveVideoSettings = saveVideoSettingsProp || (() => {});
@@ -1383,7 +1383,7 @@ export const LocalAssistant = ({ currentView, activeInputTab, setShowStoryEngine
                                                         {isActive && <span className="text-[8px] px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-400 font-bold">Active</span>}
                                                     </div>
                                                     <div className="flex items-center gap-1">
-                                                        <a href={p.url} target="_blank" rel="noopener noreferrer" className="text-[8px] text-cyan-400 hover:underline">Get key →</a>
+                                                        <button type="button" onClick={() => { if (typeof onOpenLink === 'function') onOpenLink(p.url); }} className="text-[8px] text-cyan-400 hover:underline">Get key →</button>
                                                         {hasKey && (
                                                             <button
                                                                 onClick={() => saveLlmSettings({ provider: p.id })}

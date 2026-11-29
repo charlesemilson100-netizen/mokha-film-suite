@@ -3,7 +3,7 @@ import { Icon } from './Icon';
 import { APP_VERSION } from '../../data/version';
 import { DeepBrain } from '../../engine/directorBrain';
 
-export const PerformanceSettingsModal = ({ settings, onSave, onClose, isLlmReady, onUnloadLLM, brainMode, deepBrainLoadingProgress, deepBrainModelId, setDeepBrainModelId, onBrainModeChange, updateAvailable }) => {
+export const PerformanceSettingsModal = ({ settings, onSave, onClose, isLlmReady, onUnloadLLM, brainMode, deepBrainLoadingProgress, deepBrainModelId, setDeepBrainModelId, onBrainModeChange, updateAvailable, onOpenLink }) => {
             const [local, setLocal] = React.useState({ ...settings });
             const [gpuInfo, setGpuInfo] = React.useState('Detecting...');
             const maxThreads = navigator.hardwareConcurrency || 8;
@@ -232,7 +232,7 @@ export const PerformanceSettingsModal = ({ settings, onSave, onClose, isLlmReady
                                 <div className="mt-2 flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-accent/10 border border-accent/30">
                                     <div className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse"/>
                                     <span className="text-[9px] text-accent font-bold">v{updateAvailable.version} available</span>
-                                    <button onClick={() => { if(window.require) { const {shell} = window.require('electron'); shell.openExternal(updateAvailable.url); } else { window.open(updateAvailable.url, '_blank'); } }} className="text-[9px] text-accent underline hover:no-underline font-bold">Download →</button>
+                                    <button onClick={() => { if (typeof onOpenLink === 'function') onOpenLink(updateAvailable.url); }} className="text-[9px] text-accent underline hover:no-underline font-bold">Download →</button>
                                 </div>
                             )}
                         </div>

@@ -3,7 +3,11 @@ import { Icon } from './Icon';
 import { ImageBridge } from '../../engine/llm';
 
 // ── API Settings Modal Component ─────────────────────────────────────
-        export function ApiSettingsModal({ onClose, videoSettings, saveVideoSettings, imageSettings, saveImageSettings }) {
+        export function ApiSettingsModal({ onClose, videoSettings, saveVideoSettings, imageSettings, saveImageSettings, onOpenLink }) {
+            const openLink = (url, e) => {
+                if (e) { e.preventDefault(); e.stopPropagation(); }
+                if (typeof onOpenLink === 'function') onOpenLink(url);
+            };
             const [videoTest, setVideoTest] = React.useState({ status: 'idle', msg: '' });
             const [imageTest, setImageTest] = React.useState({ status: 'idle', msg: '' });
             const [activeApiTab, setActiveApiTab] = React.useState('video');
@@ -92,10 +96,10 @@ import { ImageBridge } from '../../engine/llm';
                                                 onClick={()=>saveVideoSettings({provider:p.id})}>
                                                 <div className={`text-[11px] font-black ${p.color} mb-0.5`}>{p.label}</div>
                                                 <div className="text-[9px] text-textMuted-light dark:text-textMuted-dark mb-2">{p.desc}</div>
-                                                <a href={p.url} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()}
+                                                <button type="button" onClick={(e)=>openLink(p.url, e)}
                                                     className="text-[8px] font-bold px-2 py-0.5 rounded bg-input-light dark:bg-border-dark border border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark hover:text-purple-400 hover:border-purple-500/40 transition-all flex items-center gap-1 w-fit">
                                                     <Icon name="Link" size={9}/>Get API Key
-                                                </a>
+                                                </button>
                                             </div>
                                         ))}
                                     </div>
@@ -154,10 +158,10 @@ import { ImageBridge } from '../../engine/llm';
                                                     <div className={`text-[11px] font-black ${p.color} w-24`}>{p.label}</div>
                                                     <div className="text-[9px] text-textMuted-light dark:text-textMuted-dark">{p.desc}</div>
                                                 </div>
-                                                <a href={p.url} target="_blank" rel="noopener noreferrer" onClick={e=>e.stopPropagation()}
+                                                <button type="button" onClick={(e)=>openLink(p.url, e)}
                                                     className="text-[8px] font-bold px-2 py-1 rounded-lg bg-input-light dark:bg-border-dark border border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark hover:text-emerald-400 hover:border-emerald-500/40 transition-all flex items-center gap-1 shrink-0">
                                                     <Icon name="Link" size={9}/>Get API Key
-                                                </a>
+                                                </button>
                                             </div>
                                         ))}
                                     </div>
