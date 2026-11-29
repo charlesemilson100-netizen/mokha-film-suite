@@ -25,6 +25,7 @@ import { APP_VERSION } from './data/version';
 import { DeepBrain, FastBrain } from './engine/directorBrain';
 import { ImageBridge, VideoBridge } from './engine/llm';
 import { FightClub } from './components/fight/FightClub';
+import { StudioBrowser, STUDIO_BROWSER_SITES } from './components/browser/StudioBrowser';
 import { buildFightPrompt, buildFightScene, draftFromEditorShot, fighterNames } from './engine/fightPrompt';
 import { LocalAIEngine, generateChainDeltaPrompt, generatePromptText, magicEnhanceSubject, shotifyPrompt } from './engine/prompt';
 import { checkStorageQuota } from './engine/storage';
@@ -210,6 +211,7 @@ export default function App() {
           useEffect(() => { localStorage.setItem('mokha_workspace', workspace); }, [workspace]);
 
           const [currentView, setCurrentView] = useState('dashboard');
+          const [studioBrowserSeed, setStudioBrowserSeed] = useState(null); // { url, promptText, nonce }
           const [projects, setProjects] = useState(() => {
               const saved = localStorage.getItem('mokha_projects');
               let parsed = null;
@@ -2332,6 +2334,31 @@ export default function App() {
           const deleteMyStylePreset = async (id) => { if (await appConfirm("Delete this style preset?")) setMyStylePresets(prev => prev.filter(p => p.id !== id)); };
 
           const copyToClipboard = () => { const textToCopy = shots.length > 0 ? getActiveSceneScript() : prompt; fallbackCopy(textToCopy, () => { setCopied(true); setTimeout(() => setCopied(false), 2000); }); };
+          const getStudioBrowserPromptText = () => {
+              if (studioBrowserSeed && studioBrowserSeed.promptText) return studioBrowserSeed.promptText;
+              if (shots.length > 0) return getActiveSceneScript();
+              return prompt || '';
+          };
+          const openStudioBrowser = (url, promptText) => {
+              const text = typeof promptText === 'string' ? promptText : getStudioBrowserPromptText();
+              setStudioBrowserSeed({
+                  url: url || (STUDIO_BROWSER_SITES[0] && STUDIO_BROWSER_SITES[0].url) || 'https://higgsfield.ai/',
+                  promptText: text || '',
+                  nonce: Date.now()
+              });
+              setCurrentView('browser');
+          };
+          const openStudioBrowserWithPrompt = (url) => {
+              const text = shots.length > 0 ? getActiveSceneScript() : (prompt || '');
+              fallbackCopy(text, () => {
+                  openStudioBrowser(url, text);
+                  addToast(text ? 'Prompt copied — open the site field and click Paste Prompt' : 'Studio Browser opened', 'success');
+              });
+          };
+          useEffect(() => {
+              if (!window.electronAPI || !window.electronAPI.browser || !window.electronAPI.browser.onMenuOpen) return undefined;
+              return window.electronAPI.browser.onMenuOpen(() => openStudioBrowser());
+          }, []);
           const copyMovieToClipboard = () => { fallbackCopy(generateMovieScript(), () => { setMovieCopied(true); setTimeout(() => setMovieCopied(false), 2000); }); };
           
           const handleExportCSV = () => {
@@ -2535,6 +2562,10 @@ export default function App() {
                           <button onClick={() => { if(projects.length > 0) setCurrentView('editor'); }} className={`flex items-center space-x-3 p-2.5 rounded-xl transition-all ${currentView === 'editor' ? 'bg-primary text-white shadow-md' : 'text-textMuted-light dark:text-textMuted-dark hover:bg-input-light dark:hover:bg-border-dark hover:text-textMain-light dark:hover:text-textMain-dark'}`} title={t('openEditor')}>
                               <Icon name="Edit2" size={20} className={currentView === 'editor' ? "text-white" : "shrink-0"} />
                               {isSidebarOpen && <span className="font-bold truncate">{activeProject?.name || 'Editor'}</span>}
+                          </button>
+                          <button onClick={() => openStudioBrowser()} className={`flex items-center space-x-3 p-2.5 rounded-xl transition-all ${currentView === 'browser' ? 'bg-primary text-white shadow-md' : 'text-textMuted-light dark:text-textMuted-dark hover:bg-input-light dark:hover:bg-border-dark hover:text-textMain-light dark:hover:text-textMain-dark'}`} title="Studio Browser">
+                              <Icon name="Globe" size={20} className={currentView === 'browser' ? "text-white" : "shrink-0 text-cyan-500"} />
+                              {isSidebarOpen && <span className="font-bold">Studio Browser</span>}
                           </button>
                       </div>
 
@@ -3336,10 +3367,24 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                {uiStyle === 'mr-re' && (
                   <div style={{ position: 'fixed', inset: 0, zIndex: -1, background: 'rgba(8, 8, 16, 0.72)', pointerEvents: 'none' }} />
               )}
-              {!isFocusMode && <Sidebar />}
+               {!isFocusMode && <Sidebar />}
                <StoryboardPDF />
-               <div className="flex-1 flex flex-col h-full overflow-hidden p-4">
-               {currentView === 'dashboard' ? (
+               <div className={`flex-1 flex flex-col h-full overflow-hidden ${currentView === 'browser' ? 'p-2' : 'p-4'}`}>
+               {currentView === 'browser' ? (
+                  <StudioBrowser
+                      key={(studioBrowserSeed && studioBrowserSeed.nonce) || 'studio-browser'}
+                      initialUrl={(studioBrowserSeed && studioBrowserSeed.url) || STUDIO_BROWSER_SITES[0].url}
+                      seedPrompt={(studioBrowserSeed && studioBrowserSeed.promptText) || ''}
+                      getPromptText={getStudioBrowserPromptText}
+                      onToast={(msg, type) => addToast(msg, type)}
+                      onClose={() => {
+                          if (window.electronAPI && window.electronAPI.browser) {
+                              window.electronAPI.browser.hide().catch(() => {});
+                          }
+                          setCurrentView(activeProject ? 'editor' : 'dashboard');
+                      }}
+                  />
+               ) : currentView === 'dashboard' ? (
                   <div className="max-w-6xl mx-auto space-y-8 w-full overflow-y-auto custom-scrollbar pr-2">
                       <header className="flex flex-col md:flex-row md:items-center justify-between space-y-4 md:space-y-0 pb-6 border-b border-border-light dark:border-border-dark">
                           <div>
@@ -4575,6 +4620,9 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                           <div className="flex items-center space-x-3 shrink-0">
                                               <button onClick={copyToClipboard} className="flex-1 bg-input-light dark:bg-input-dark hover:bg-base-light dark:hover:bg-border-dark text-textMain-light dark:text-textMain-dark py-2.5 rounded-lg text-sm font-bold transition-all flex items-center justify-center space-x-1.5 active:scale-[0.98] shadow-md border border-border-light dark:border-border-dark">
                                                   <Icon name={copied ? "Check" : "Copy"} size={16} /><span>{copied ? 'Copied!' : t('copyScene')}</span>
+                                              </button>
+                                              <button onClick={() => openStudioBrowserWithPrompt(STUDIO_BROWSER_SITES[0].url)} className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-bold bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-500 border border-cyan-500/30 transition-all active:scale-[0.98] shadow-md whitespace-nowrap" title="Copy prompt and open Studio Browser">
+                                                  <Icon name="Globe" size={15} /><span>Open in Browser</span>
                                               </button>
                                               {activeProject?.storyId && (
                                                   <button onClick={() => { setIsRevising(true); setInitialStoryId(activeProject.storyId); setShowStoryEngineModal(true); }} className="flex items-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-bold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-500 border border-indigo-500/30 transition-all active:scale-[0.98] shadow-md whitespace-nowrap">
@@ -6597,6 +6645,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Clock" label="View History" action={() => { setShowHistoryFor(i); }} badge={shotHistory[s.id || `shot_${i}`]?.length || null} />
                                <MenuItem icon="Lock" label={s.locked ? 'Unlock Shot' : 'Lock Shot'} action={() => toggleShotLock(i)} />
                                <MenuItem icon="Clipboard" label="Copy Prompt" action={() => { fallbackCopy(getFinalPromptText(s), () => addToast('Prompt copied ✓', 'success')); }} />
+                               <MenuItem icon="Globe" label="Copy & Open Browser" action={() => { const text = getFinalPromptText(s); fallbackCopy(text, () => { openStudioBrowser(STUDIO_BROWSER_SITES[0].url, text); addToast('Prompt copied — paste in Studio Browser', 'success'); }); }} />
                                <MenuItem icon="MessageSquare" label="Send to MOKHA Agent" action={() => { window.dispatchEvent(new CustomEvent('mokha:sendToAgent', { detail: { text: `Shot ${i+1}: ${getFinalPromptText(s)}`, label: 'shot prompt' } })); closeCtxMenu(); addToast('Sent to MOKHA Agent ✓', 'success'); }} />
                                <MenuItem icon="Zap" label="Copy Shotified Prompt" action={() => { const compressed = shotifyPrompt(s.subject, s.selections, s.sfx, s.bgm, s.dialogues, s.mode || 'video', videoPlatform, s.negativePrompt); fallbackCopy(compressed, () => addToast(`Shotified prompt copied (${videoPlatform}) ✓`, 'success')); }} />
                                <MenuItem icon="Copy" label="Copy Shot" action={() => { copiedShotRef.current = JSON.parse(JSON.stringify(s)); addToast('Shot copied ✓', 'success'); }} />
@@ -6679,6 +6728,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Target" label="Jump to Shot" action={() => { setEditingIndex(i); document.querySelectorAll('[data-shot-index]')[i]?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} />
                                <MenuItem icon="Copy" label="Duplicate Shot" action={() => handleDuplicateShot(i)} />
                                <MenuItem icon="Clipboard" label="Copy Prompt" action={() => fallbackCopy(getFinalPromptText(s), () => addToast('Prompt copied ✓', 'success'))} />
+                               <MenuItem icon="Globe" label="Copy & Open Browser" action={() => { const text = getFinalPromptText(s); fallbackCopy(text, () => { openStudioBrowser(STUDIO_BROWSER_SITES[0].url, text); addToast('Prompt copied — paste in Studio Browser', 'success'); }); }} />
                                <MenuItem icon="Zap" label="Copy Shotified Prompt" action={() => { const c = shotifyPrompt(s.subject, s.selections, s.sfx, s.bgm, s.dialogues, s.mode || 'video', videoPlatform, s.negativePrompt); fallbackCopy(c, () => addToast('Shotified prompt copied ✓', 'success')); }} />
                                <Divider />
                                <SubMenuWrapper submenuKey="fs-status" trigger={<MenuItem icon="Activity" label="Set Status" hasArrow action={() => {}} />}>
@@ -6717,6 +6767,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                    <span className="text-[9px] font-black uppercase tracking-widest text-textMuted-light dark:text-textMuted-dark truncate block">{fav.subject || 'Pinned Shot'}</span>
                                </div>
                                <MenuItem icon="Clipboard" label="Copy Prompt" action={() => fallbackCopy(fav.text || fav.subject || '', () => addToast('Prompt copied ✓', 'success'))} />
+                               <MenuItem icon="Globe" label="Copy & Open Browser" action={() => { const text = fav.text || fav.subject || ''; fallbackCopy(text, () => { openStudioBrowser(STUDIO_BROWSER_SITES[0].url, text); addToast('Prompt copied — paste in Studio Browser', 'success'); }); }} />
                                <MenuItem icon="Plus" label="Insert as New Shot" action={() => insertFavoriteAsShot(fav.id)} />
                                <MenuItem icon="Layers" label="Insert into All Scenes" action={() => insertFavoriteIntoAllScenes(fav.id)} />
                                <Divider />
