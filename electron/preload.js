@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     home: () => ipcRenderer.invoke('browser:home'),
     pastePrompt: (text) => ipcRenderer.invoke('browser:paste-prompt', text),
     getState: () => ipcRenderer.invoke('browser:get-state'),
+    getSelection: () => ipcRenderer.invoke('browser:get-selection'),
     onState: (callback) => {
       const listener = (_event, state) => callback(state);
       ipcRenderer.on('browser:state', listener);
@@ -30,6 +31,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
       const listener = () => callback();
       ipcRenderer.on('browser:menu-open', listener);
       return () => ipcRenderer.removeListener('browser:menu-open', listener);
+    },
+    onOpenUrl: (callback) => {
+      const listener = (_event, url) => callback(url);
+      ipcRenderer.on('browser:open-url', listener);
+      return () => ipcRenderer.removeListener('browser:open-url', listener);
     }
   }
 });

@@ -246,6 +246,23 @@ function createWindow() {
 
   mainWindow.loadURL(startUrl);
 
+  // Keep every outbound http(s) navigation/popup inside Studio Browser.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url && /^https?:/i.test(url)) {
+      mainWindow.webContents.send('browser:open-url', url);
+    }
+    return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!url || !/^https?:/i.test(url)) return;
+    const isAppDev = isDev && url.startsWith('http://localhost:3000');
+    const isAppFile = url.startsWith('file://');
+    if (isAppDev || isAppFile) return;
+    event.preventDefault();
+    mainWindow.webContents.send('browser:open-url', url);
+  });
+
   mainWindow.once('ready-to-show', () => {
     setTimeout(() => {
       if (splashWindow && !splashWindow.isDestroyed()) {
@@ -442,6 +459,17 @@ ipcMain.handle('browser:paste-prompt', async (_event, text) => {
   return { success: true };
 });
 ipcMain.handle('browser:get-state', async () => getStudioBrowserState());
+ipcMain.handle('browser:get-selection', async () => {
+  const view = ensureStudioBrowserView();
+  try {
+    const text = await view.webContents.executeJavaScript(
+      'String(window.getSelection && window.getSelection() ? window.getSelection().toString() : "")'
+    );
+    return { success: true, text: String(text || '') };
+  } catch (error) {
+    return { success: false, text: '', error: (error && error.message) || String(error) };
+  }
+});
 
 process.on('uncaughtException', (error) => {
   console.error('Uncaught Exception:', error);

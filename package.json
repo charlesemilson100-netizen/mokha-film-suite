@@ -1,6 +1,6 @@
 {
   "name": "mokha-film-suite",
-  "version": "2.11.0",
+  "version": "6.0.0",
   "description": "MOKHA FILM Suite - Professional AI Film Prompt Builder",
   "main": "electron/main.js",
   "homepage": "./",
@@ -24,7 +24,8 @@
     "build-linux": "node scripts/bump-version.js && npm run react-build && electron-builder --linux --publish never",
     "build-all": "node scripts/bump-version.js && npm run react-build && electron-builder -mwl --publish never",
     "pack:win": "react-scripts build && electron-builder --win nsis portable --x64 --publish never",
-    "dist": "npm run build"
+    "dist": "npm run build",
+    "pack:linux": "react-scripts build && electron-builder --linux AppImage deb --x64 --publish never"
   },
   "dependencies": {
     "electron-is-dev": "^2.0.0",

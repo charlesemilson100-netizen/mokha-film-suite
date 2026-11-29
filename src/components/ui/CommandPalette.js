@@ -17,6 +17,7 @@ import { Icon } from './Icon';
             const allCommands = [
                 { icon: '🏠', label: 'Go to Dashboard', action: () => onCommand('navigate', 'dashboard'), group: 'Navigate' },
                 { icon: '✏️', label: 'Go to Editor', action: () => onCommand('navigate', 'editor'), group: 'Navigate' },
+                { icon: '🌐', label: 'Open Studio Browser', action: () => onCommand('browser'), group: 'Navigate' },
                 { icon: '📚', label: 'Open Prompt Library', action: () => onCommand('library'), group: 'Navigate' },
                 { icon: '📖', label: 'Open Story Engine', action: () => onCommand('story'), group: 'Navigate' },
                 { icon: '➕', label: 'New Project', action: () => onCommand('newProject'), group: 'Create' },
