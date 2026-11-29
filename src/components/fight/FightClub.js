@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../ui/Icon';
 import { FIGHT_BEATS, FIGHT_DURATIONS, FIGHT_INITIATORS, FIGHT_LEVELS, FIGHT_RANGES, FIGHT_SKILLS, FIGHT_STRIKES, FIGHT_STYLE_RANGE, FIGHT_STYLES, FIGHT_TEMPOS } from '../../data/fightClub';
 import { buildFightPrompt, draftFromEditorShot } from '../../engine/fightPrompt';
+import { clampFrame } from '../../engine/dockLayout';
 
 const STORAGE_KEY = 'mokha_fight_projects';
 const fieldClass = 'mt-1 w-full bg-input-light dark:bg-input-dark border border-border-light dark:border-border-dark rounded-lg p-2 text-xs';
@@ -81,10 +82,17 @@ const ViewSwitch = ({ value, onChange }) => (
     </div>
 );
 
-export const FightClub = ({ onClose, onApply, onUpdateShot, incoming, editorShot, characters = [], locations = [] }) => {
+export const FightClub = ({ onClose, onApply, onUpdateShot, incoming, editorShot, characters = [], locations = [], dock = { side: 'right', px: 0 } }) => {
     const [draft, setDraft] = useState(freshDraft);
     const [saved, setSaved] = useState(loadSaved);
     const [frame, setFrame] = useState({ x: 40, y: 24, w: 1180, h: 760 });
+    const [viewport, setViewport] = useState({ w: window.innerWidth, h: window.innerHeight });
+    const dockPx = dock && dock.px > 0 ? dock.px : 0;
+    const areaLeft = dock && dock.side === 'left' ? dockPx : 0;
+    const area = { w: Math.max(0, viewport.w - dockPx), h: viewport.h };
+    const shown = clampFrame(frame, area);
+    const areaRef = useRef({ left: 0, w: 0 });
+    areaRef.current = { left: areaLeft, w: area.w };
     const [menu, setMenu] = useState(null);
     const [styleView, setStyleView] = useState(() => localStorage.getItem('mokha_fight_style_view') || 'grid');
     const [projectView, setProjectView] = useState(() => localStorage.getItem('mokha_fight_project_view') || 'grid');
@@ -138,12 +146,18 @@ export const FightClub = ({ onClose, onApply, onUpdateShot, incoming, editorShot
         return () => window.removeEventListener('keydown', onKey);
     });
     useEffect(() => {
+        const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+    }, []);
+    useEffect(() => {
         const move = (event) => {
             if (!drag.current) return;
             if (drag.current.kind === 'move') {
-                setFrame(prev => ({ ...prev, x: event.clientX - drag.current.dx, y: event.clientY - drag.current.dy }));
+                setFrame(prev => ({ ...prev, x: event.clientX - areaRef.current.left - drag.current.dx, y: event.clientY - drag.current.dy }));
             } else {
-                setFrame(prev => ({ ...prev, w: Math.max(860, event.clientX - prev.x), h: Math.max(520, event.clientY - prev.y) }));
+                const minW = Math.min(860, Math.max(320, areaRef.current.w - 16));
+                setFrame(prev => ({ ...prev, w: Math.max(minW, event.clientX - areaRef.current.left - prev.x), h: Math.max(520, event.clientY - prev.y) }));
             }
         };
         const up = () => { drag.current = null; };
@@ -180,9 +194,9 @@ export const FightClub = ({ onClose, onApply, onUpdateShot, incoming, editorShot
     const canUpdate = Boolean(draft.source?.shotId || draft.source?.label);
 
     return (
-        <div className="fixed inset-0 z-[120] pointer-events-none">
-            <div className="pointer-events-auto absolute bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark rounded-2xl shadow-2xl flex flex-col overflow-hidden" style={{ left: frame.x, top: frame.y, width: frame.w, height: frame.h }}>
-                <div className="px-3 py-2 border-b border-border-light dark:border-border-dark flex items-center gap-2 cursor-move" onMouseDown={(event) => { if (event.target.closest('input, button')) return; drag.current = { kind: 'move', dx: event.clientX - frame.x, dy: event.clientY - frame.y }; }}>
+        <div className="fixed inset-y-0 z-[120] pointer-events-none" data-testid="fight-club-area" style={{ left: areaLeft, right: dock && dock.side === 'left' ? 0 : dockPx }}>
+            <div className="pointer-events-auto absolute bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark rounded-2xl shadow-2xl flex flex-col overflow-hidden" style={{ left: shown.x, top: shown.y, width: shown.w, height: shown.h }}>
+                <div className="px-3 py-2 border-b border-border-light dark:border-border-dark flex items-center gap-2 cursor-move" onMouseDown={(event) => { if (event.target.closest('input, button')) return; drag.current = { kind: 'move', dx: event.clientX - areaLeft - shown.x, dy: event.clientY - shown.y }; }}>
                     <Icon name="Activity" size={16} className="text-red-500 shrink-0" />
                     <div className="flex-1 min-w-0">
                         <input value={draft.projectName} onChange={e => patch({ projectName: e.target.value })} className="bg-transparent font-black text-sm outline-none w-full" />
@@ -192,7 +206,7 @@ export const FightClub = ({ onClose, onApply, onUpdateShot, incoming, editorShot
                     <button title="Guide" onClick={() => { const next = !showGuide; setShowGuide(next); remember('mokha_fight_guide', next ? 'open' : 'closed'); }} className={`p-2 rounded-lg ${press} ${showGuide ? 'bg-primary/15 text-primary' : 'hover:bg-input-light dark:hover:bg-border-dark'}`}><Icon name="BookOpen" size={14} /></button>
                     <button title="Undo (Ctrl+Z)" onClick={undo} className={`p-2 rounded-lg hover:bg-input-light dark:hover:bg-border-dark ${press}`}><Icon name="Undo" size={14} /></button>
                     <button title="Save fight" onClick={saveProject} className={`p-2 rounded-lg hover:bg-input-light dark:hover:bg-border-dark ${press}`}><Icon name="Save" size={14} /></button>
-                    <button title="Expand" onClick={() => setFrame(prev => prev.w > 1300 ? { x: 40, y: 24, w: 1180, h: 760 } : { x: 16, y: 16, w: window.innerWidth - 32, h: window.innerHeight - 32 })} className={`p-2 rounded-lg hover:bg-input-light dark:hover:bg-border-dark ${press}`}><Icon name="Maximize" size={14} /></button>
+                    <button title="Expand" onClick={() => setFrame(prev => prev.w > 1300 ? { x: 40, y: 24, w: 1180, h: 760 } : { x: 16, y: 16, w: area.w - 32, h: area.h - 32 })} className={`p-2 rounded-lg hover:bg-input-light dark:hover:bg-border-dark ${press}`}><Icon name="Maximize" size={14} /></button>
                     <button onClick={onClose} className={`p-2 rounded-lg hover:bg-input-light dark:hover:bg-border-dark ${press}`}><Icon name="X" size={14} /></button>
                 </div>
                 <div className="px-3 py-2 border-b border-border-light dark:border-border-dark grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2 items-end">
@@ -455,7 +469,7 @@ export const FightClub = ({ onClose, onApply, onUpdateShot, incoming, editorShot
                         </div>
                     </div>
                 </div>
-                <div className="absolute right-1 bottom-1 w-4 h-4 cursor-nwse-resize" onMouseDown={() => { drag.current = { kind: 'resize' }; }} />
+                <div className="absolute right-1 bottom-1 w-4 h-4 cursor-nwse-resize" onMouseDown={() => { setFrame(shown); drag.current = { kind: 'resize' }; }} />
             </div>
             {menu && (
                 <div className="pointer-events-auto fixed z-[130] bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark rounded-lg shadow-xl py-1 min-w-[180px]" style={{ left: menu.x, top: menu.y }} onMouseLeave={() => setMenu(null)}>

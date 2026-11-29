@@ -27,6 +27,8 @@ import { DeepBrain, FastBrain } from './engine/directorBrain';
 import { ImageBridge, VideoBridge } from './engine/llm';
 import { FightClub } from './components/fight/FightClub';
 import { StudioBrowser, STUDIO_BROWSER_SITES } from './components/browser/StudioBrowser';
+import { useSmartPaste } from './components/browser/useSmartPaste';
+import { DOCK_MAX_PUSH_RATIO, DOCK_MIN_RATIO, DOCK_SIDE_KEY, dockRatioFor, dockWidthPx, normalizeDockSide } from './engine/dockLayout';
 import { buildFightPrompt, buildFightScene, draftFromEditorShot, fighterNames } from './engine/fightPrompt';
 import { LocalAIEngine, generateChainDeltaPrompt, generatePromptText, magicEnhanceSubject, shotifyPrompt } from './engine/prompt';
 import { checkStorageQuota } from './engine/storage';
@@ -244,6 +246,19 @@ export default function App() {
               return Number.isFinite(saved) && saved >= 0.25 && saved <= 0.95 ? saved : 0.5;
           });
           const browserResizeRef = useRef(null);
+          const [browserDockSide, setBrowserDockSide] = useState(() => normalizeDockSide(localStorage.getItem(DOCK_SIDE_KEY)));
+          const [winWidth, setWinWidth] = useState(() => window.innerWidth);
+          useEffect(() => { localStorage.setItem(DOCK_SIDE_KEY, browserDockSide); }, [browserDockSide]);
+          useEffect(() => {
+              const onResize = () => setWinWidth(window.innerWidth);
+              window.addEventListener('resize', onResize);
+              return () => window.removeEventListener('resize', onResize);
+          }, []);
+          const browserDockPx = dockWidthPx({ open: browserPanelOpen, mode: browserPanelMode, ratio: browserPanelWidthRatio, winWidth });
+          useEffect(() => {
+              const offset = browserDockSide === 'right' && browserDockPx > 0 ? browserDockPx + 16 : 16;
+              document.documentElement.style.setProperty('--toast-right', `${offset}px`);
+          }, [browserDockSide, browserDockPx]);
           useEffect(() => { localStorage.setItem('mokha_browser_panel_mode', browserPanelMode); }, [browserPanelMode]);
           useEffect(() => { localStorage.setItem('mokha_browser_panel_width', String(browserPanelWidthRatio)); }, [browserPanelWidthRatio]);
           const [projects, setProjects] = useState(() => {
@@ -2419,6 +2434,18 @@ export default function App() {
                   if (textareaRef.current) textareaRef.current.focus();
               }, 60);
           };
+          const insertIntoEditorSubject = (text) => {
+              const incoming = String(text || '').trim();
+              if (!incoming) return null;
+              const previous = subject;
+              setSubject(() => {
+                  const current = String(previous || '').trim();
+                  return current ? `${current}\n${incoming}` : incoming;
+              });
+              if (projects.length > 0 && currentView !== 'editor') setCurrentView('editor');
+              return () => setSubject(previous);
+          };
+          const smartPaste = useSmartPaste({ addToast, fallbackInsert: insertIntoEditorSubject, shortcutEnabled: browserPanelOpen });
           const handleBrowserPanelModeChange = (mode) => {
               if (mode === 'half') {
                   setBrowserPanelMode('half');
@@ -2434,11 +2461,12 @@ export default function App() {
               event.preventDefault();
               event.stopPropagation();
               const startX = event.clientX;
-              const startRatio = browserPanelMode === 'full' ? 0.96 : browserPanelWidthRatio;
+              const startRatio = dockRatioFor(browserPanelMode, browserPanelWidthRatio);
+              const dir = browserDockSide === 'left' ? -1 : 1;
               setBrowserPanelMode('custom');
               const onMove = (e) => {
-                  const delta = startX - e.clientX;
-                  const next = Math.min(0.95, Math.max(0.28, startRatio + delta / window.innerWidth));
+                  const delta = (startX - e.clientX) * dir;
+                  const next = Math.min(DOCK_MAX_PUSH_RATIO, Math.max(DOCK_MIN_RATIO, startRatio + delta / window.innerWidth));
                   setBrowserPanelWidthRatio(next);
               };
               const onUp = () => {
@@ -2468,7 +2496,7 @@ export default function App() {
               }
               return () => { unsubs.forEach((fn) => { if (typeof fn === 'function') fn(); }); };
           }, []);
-          const browserViewSuspended = !!(showSettings || showApiSettingsModal || showCommandPalette || showFightClub || showVideoPreviewModal || showImageGenModal || showHistoryPanel || showFavoritesPanel);
+          const browserViewSuspended = !!(showSettings || showApiSettingsModal || showCommandPalette || showVideoPreviewModal || showImageGenModal || showHistoryPanel || showFavoritesPanel);
           const copyMovieToClipboard = () => { fallbackCopy(generateMovieScript(), () => { setMovieCopied(true); setTimeout(() => setMovieCopied(false), 2000); }); };
           
           const handleExportCSV = () => {
@@ -3467,12 +3495,17 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
           return (
              <div 
                  className={`flex h-screen text-textMain-light dark:text-textMain-dark font-sans selection:bg-primary/30 overflow-hidden transition-colors duration-300 ${uiStyle === 'glass' ? 'bg-white/80 dark:bg-black/80' : uiStyle === 'mr-re' ? 'bg-[#080810]' : 'bg-base-light dark:bg-base-dark'}`}
-                 style={uiStyle === 'glass' ? {
-                     backgroundImage: "url('https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1920&q=80')",
-                     backgroundSize: 'cover',
-                     backgroundPosition: 'center',
-                     backgroundBlendMode: 'overlay'
-                 } : {}}
+                 data-testid="app-root"
+                 style={{
+                     ...(uiStyle === 'glass' ? {
+                         backgroundImage: "url('https://images.unsplash.com/photo-1536440136628-849c177e76a1?auto=format&fit=crop&w=1920&q=80')",
+                         backgroundSize: 'cover',
+                         backgroundPosition: 'center',
+                         backgroundBlendMode: 'overlay'
+                     } : {}),
+                     [browserDockSide === 'left' ? 'paddingLeft' : 'paddingRight']: browserDockPx,
+                     transition: 'padding 120ms ease-out'
+                 }}
              >
                {uiStyle === 'mr-re' && (
                   <div style={{ position: 'fixed', inset: 0, zIndex: -1, background: 'rgba(8, 8, 16, 0.72)', pointerEvents: 'none' }} />
@@ -6177,11 +6210,12 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                {/* In-app Studio Browser dockable panel */}
                {browserPanelOpen && (
                    <div
-                       className="fixed inset-y-0 right-0 z-[9200] flex pointer-events-none"
+                       data-testid="browser-dock"
+                       data-dock-side={browserDockSide}
+                       data-dock-mode={browserPanelMode}
+                       className={`fixed inset-y-0 ${browserDockSide === 'left' ? 'left-0 flex-row-reverse' : 'right-0'} z-[9200] flex pointer-events-none`}
                        style={{
-                           width: browserPanelMode === 'full'
-                               ? '100%'
-                               : `${Math.round((browserPanelMode === 'half' ? 0.5 : browserPanelWidthRatio) * 100)}%`,
+                           width: browserPanelMode === 'full' ? '100%' : `${browserDockPx}px`,
                            maxWidth: '100%'
                        }}
                    >
@@ -6197,6 +6231,9 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                seedPrompt={(studioBrowserSeed && studioBrowserSeed.promptText) || ''}
                                getPromptText={getStudioBrowserPromptText}
                                panelMode={browserPanelMode}
+                               dockSide={browserDockSide}
+                               onDockSideChange={setBrowserDockSide}
+                               smartPaste={smartPaste}
                                onPanelModeChange={handleBrowserPanelModeChange}
                                onSendToEditor={handleSendBrowserTextToEditor}
                                suspended={browserViewSuspended}
@@ -6261,7 +6298,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                )}
 
                {/* Performance Settings Modal */}
-               {showFightClub && <FightClub characters={globalCharacters} locations={globalLocations} incoming={fightHandoff} editorShot={editingIndex >= 0 && shots[editingIndex] ? { shot: shots[editingIndex], index: editingIndex, sceneId: activeSceneId, label: `Shot ${editingIndex + 1}` } : ((subject || '').trim() ? { shot: { id: '', subject, dialogues, selections }, index: -1, sceneId: activeSceneId, label: 'This prompt' } : null)} onClose={() => setShowFightClub(false)} onApply={applyFightClub} onUpdateShot={updateShotFromFight} />}
+               {showFightClub && <FightClub dock={{ side: browserDockSide, px: browserDockPx }} characters={globalCharacters} locations={globalLocations} incoming={fightHandoff} editorShot={editingIndex >= 0 && shots[editingIndex] ? { shot: shots[editingIndex], index: editingIndex, sceneId: activeSceneId, label: `Shot ${editingIndex + 1}` } : ((subject || '').trim() ? { shot: { id: '', subject, dialogues, selections }, index: -1, sceneId: activeSceneId, label: 'This prompt' } : null)} onClose={() => setShowFightClub(false)} onApply={applyFightClub} onUpdateShot={updateShotFromFight} />}
                {showSettings && (
                    <PerformanceSettingsModal
                        settings={perfSettings}
