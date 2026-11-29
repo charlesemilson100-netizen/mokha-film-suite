@@ -2402,13 +2402,11 @@ export default function App() {
               const text = typeof options.promptText === 'string'
                   ? options.promptText
                   : getStudioBrowserPromptText();
-              const targetUrl = url
-                  || (studioBrowserSeed && studioBrowserSeed.url)
-                  || (STUDIO_BROWSER_SITES[0] && STUDIO_BROWSER_SITES[0].url)
-                  || 'https://higgsfield.ai/';
+              const targetUrl = url || null;
               setStudioBrowserSeed({
                   url: targetUrl,
                   promptText: text || '',
+                  reuseSite: options.reuseSite !== false,
                   nonce: Date.now()
               });
               setBrowserPanelOpen(true);
@@ -2446,6 +2444,9 @@ export default function App() {
               return () => setSubject(previous);
           };
           const smartPaste = useSmartPaste({ addToast, fallbackInsert: insertIntoEditorSubject, shortcutEnabled: browserPanelOpen });
+          const handleBrowserMemoryChange = (projectId, updater) => {
+              setProjects(prev => prev.map(p => (p.id === projectId ? { ...p, browserMemory: updater(p.browserMemory) } : p)));
+          };
           const handleBrowserPanelModeChange = (mode) => {
               if (mode === 'half') {
                   setBrowserPanelMode('half');
@@ -2492,7 +2493,7 @@ export default function App() {
                   unsubs.push(window.electronAPI.browser.onMenuOpen(() => openStudioBrowser()));
               }
               if (window.electronAPI.browser.onOpenUrl) {
-                  unsubs.push(window.electronAPI.browser.onOpenUrl((url) => openInAppBrowser(url)));
+                  unsubs.push(window.electronAPI.browser.onOpenUrl((url) => openInAppBrowser(url, { reuseSite: false })));
               }
               return () => { unsubs.forEach((fn) => { if (typeof fn === 'function') fn(); }); };
           }, []);
@@ -6227,7 +6228,12 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        <div className="flex-1 min-w-0 h-full p-2 pointer-events-auto">
                            <StudioBrowser
                                key="studio-browser-panel"
-                               initialUrl={(studioBrowserSeed && studioBrowserSeed.url) || STUDIO_BROWSER_SITES[0].url}
+                               seedUrl={studioBrowserSeed ? studioBrowserSeed.url : null}
+                               seedNonce={studioBrowserSeed ? studioBrowserSeed.nonce : 0}
+                               seedReuse={studioBrowserSeed ? studioBrowserSeed.reuseSite !== false : true}
+                               projectId={activeProject.id}
+                               memory={activeProject.browserMemory}
+                               onMemoryChange={handleBrowserMemoryChange}
                                seedPrompt={(studioBrowserSeed && studioBrowserSeed.promptText) || ''}
                                getPromptText={getStudioBrowserPromptText}
                                panelMode={browserPanelMode}

@@ -1,5 +1,22 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui/Icon';
+import {
+  MAX_TABS,
+  addPin,
+  findTabForUrl,
+  formatLinkAge,
+  isHttpUrl,
+  isPinned,
+  loadPins,
+  normalizeMemory,
+  removePin,
+  sameSite,
+  sameTabs,
+  savePins,
+  snapshotTabs,
+  withRecentLink,
+  withTabs
+} from '../../engine/browserTabs';
 
 export const STUDIO_BROWSER_SITES = [
   { id: 'higgsfield', label: 'Higgsfield', url: 'https://higgsfield.ai/' },
@@ -15,6 +32,10 @@ export const STUDIO_BROWSER_SITES = [
 
 const DEFAULT_HOME = STUDIO_BROWSER_SITES[0].url;
 
+// Which project's tabs the native browser currently holds. Lives outside the
+// component so closing and reopening the panel does not reload the tabs.
+let loadedProjectId = null;
+
 function getBrowserApi() {
   return window.electronAPI && window.electronAPI.browser ? window.electronAPI.browser : null;
 }
@@ -26,7 +47,12 @@ function isAbortError(err) {
 
 export function StudioBrowser({
   getPromptText,
-  initialUrl,
+  seedUrl,
+  seedNonce,
+  seedReuse = true,
+  projectId,
+  memory,
+  onMemoryChange,
   seedPrompt,
   onClose,
   onToast,
@@ -41,12 +67,24 @@ export function StudioBrowser({
   const api = getBrowserApi();
   const viewportRef = useRef(null);
   const bootedRef = useRef(false);
-  const [urlDraft, setUrlDraft] = useState(initialUrl || DEFAULT_HOME);
+  const [urlDraft, setUrlDraft] = useState(seedUrl || DEFAULT_HOME);
+  const [tabs, setTabs] = useState([]);
+  const [activeTabId, setActiveTabId] = useState(null);
+  const [pins, setPins] = useState(() => loadPins(STUDIO_BROWSER_SITES));
+  const [showLinks, setShowLinks] = useState(false);
+  const projectIdRef = useRef(projectId);
+  const memoryRef = useRef(memory);
+  const onMemoryChangeRef = useRef(onMemoryChange);
+  const savingRef = useRef(false);
+  const lastSavedRef = useRef(null);
+  const seenUrlsRef = useRef(new Set());
+  projectIdRef.current = projectId;
+  memoryRef.current = memory;
+  onMemoryChangeRef.current = onMemoryChange;
   const [title, setTitle] = useState('Studio Browser');
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [activeSiteId, setActiveSiteId] = useState(null);
   const [lastPrompt, setLastPrompt] = useState(seedPrompt || '');
 
   const notify = useCallback((message, type = 'success') => {
@@ -78,16 +116,57 @@ export function StudioBrowser({
     setCanGoBack(!!state.canGoBack);
     setCanGoForward(!!state.canGoForward);
     setIsLoading(!!state.isLoading);
-    const match = STUDIO_BROWSER_SITES.find((site) => {
-      try {
-        const host = new URL(site.url).hostname.replace(/^www\./, '');
-        return state.url && state.url.includes(host);
-      } catch {
-        return false;
-      }
-    });
-    setActiveSiteId(match ? match.id : null);
+    if (Array.isArray(state.tabs)) setTabs(state.tabs);
+    setActiveTabId(state.activeId || null);
   }, []);
+
+  const persistFromState = useCallback((state) => {
+    const save = onMemoryChangeRef.current;
+    if (!savingRef.current || typeof save !== 'function' || !state) return;
+    const pid = projectIdRef.current;
+    const snap = snapshotTabs(state);
+    if (snap.tabs.length > 0 && !sameTabs(snap, lastSavedRef.current)) {
+      lastSavedRef.current = snap;
+      save(pid, (prev) => withTabs(prev, snap));
+    }
+    (state.tabs || []).forEach((tab) => {
+      if (tab.isLoading || !isHttpUrl(tab.url) || !tab.title || seenUrlsRef.current.has(tab.url)) return;
+      seenUrlsRef.current.add(tab.url);
+      save(pid, (prev) => withRecentLink(prev, { url: tab.url, title: tab.title }));
+    });
+  }, []);
+
+  const syncProjectTabs = useCallback(async () => {
+    if (!api) return;
+    if (loadedProjectId === projectIdRef.current) {
+      applyState(await api.getState());
+      savingRef.current = true;
+      return;
+    }
+    savingRef.current = false;
+    const mem = normalizeMemory(memoryRef.current);
+    const result = await api.restoreTabs({ tabs: mem.tabs, activeIndex: mem.activeIndex });
+    loadedProjectId = projectIdRef.current;
+    seenUrlsRef.current = new Set(mem.tabs.map((tab) => tab.url));
+    lastSavedRef.current = { tabs: mem.tabs, activeIndex: mem.activeIndex };
+    if (result && result.state) applyState(result.state);
+    savingRef.current = true;
+  }, [api, applyState]);
+
+  const openUrlSmart = useCallback(async (url, { reuse = true } = {}) => {
+    if (!api || !url) return;
+    const state = await api.getState();
+    const existing = reuse ? findTabForUrl(state.tabs, url) : null;
+    if (existing) {
+      if (existing.id !== state.activeId) await api.activateTab(existing.id);
+      return;
+    }
+    const result = await api.newTab(url);
+    if (!result || !result.success) {
+      notify((result && result.error) || 'Could not open a new tab', 'error');
+      await api.navigate(url);
+    }
+  }, [api, notify]);
 
   useEffect(() => {
     if (seedPrompt) setLastPrompt(seedPrompt);
@@ -115,23 +194,25 @@ export function StudioBrowser({
     return () => { cancelled = true; };
   }, [suspended, api, reportBounds]);
 
-  // Navigate when the seed URL changes while the panel stays mounted.
+  // Open the seed URL (in a tab) when the app asks while the panel stays mounted.
   useEffect(() => {
-    if (!api || !initialUrl || !bootedRef.current) return;
-    api.navigate(initialUrl).then(() => {
-      setUrlDraft(initialUrl);
-      return reportBounds();
-    }).catch((err) => {
+    if (!api || !seedUrl || !bootedRef.current) return;
+    openUrlSmart(seedUrl, { reuse: seedReuse }).then(() => reportBounds()).catch((err) => {
       if (!isAbortError(err)) notify('Navigation failed', 'error');
     });
-  }, [initialUrl]);
+  }, [seedNonce]);
+
+  // Swap in the new project's saved tabs when the active project changes.
+  useEffect(() => {
+    if (!api || !bootedRef.current || loadedProjectId === projectId) return;
+    syncProjectTabs().then(() => reportBounds()).catch(() => {});
+  }, [projectId]);
 
   // Mount once: show BrowserView, navigate to the seed URL, subscribe to state.
   useEffect(() => {
     if (!api) return undefined;
     let cancelled = false;
     let unsubscribe = () => {};
-    const startUrl = initialUrl || DEFAULT_HOME;
 
     const boot = async () => {
       if (bootedRef.current) {
@@ -139,18 +220,12 @@ export function StudioBrowser({
         return;
       }
       bootedRef.current = true;
+      await syncProjectTabs();
+      if (cancelled) return;
       const bounds = await reportBounds();
       if (cancelled) return;
       await api.show(bounds || undefined);
-      try {
-        await api.navigate(startUrl);
-        if (!cancelled) setUrlDraft(startUrl);
-      } catch (err) {
-        if (!isAbortError(err)) {
-          console.error('Studio Browser navigate failed', err);
-          if (!cancelled) notify('Could not open Studio Browser', 'error');
-        }
-      }
+      if (seedUrl) await openUrlSmart(seedUrl, { reuse: seedReuse });
       if (cancelled) return;
       try {
         const state = await api.getState();
@@ -167,7 +242,9 @@ export function StudioBrowser({
     });
 
     unsubscribe = api.onState((state) => {
-      if (!cancelled) applyState(state);
+      if (cancelled) return;
+      applyState(state);
+      persistFromState(state);
     });
 
     const onResize = () => { reportBounds(); };
@@ -187,6 +264,7 @@ export function StudioBrowser({
       window.removeEventListener('resize', onResize);
       if (resizeObserver) resizeObserver.disconnect();
       unsubscribe();
+      savingRef.current = false;
       bootedRef.current = false;
       api.hide().catch(() => {});
     };
@@ -205,14 +283,50 @@ export function StudioBrowser({
 
   const openSite = async (site) => {
     if (!api) return;
-    setActiveSiteId(site.id);
     setUrlDraft(site.url);
     try {
-      await api.navigate(site.url);
+      await openUrlSmart(site.url, { reuse: true });
       await reportBounds();
     } catch (err) {
       if (!isAbortError(err)) notify('Could not open that site', 'error');
     }
+  };
+
+  const handleNewTab = async () => {
+    if (!api) return;
+    const result = await api.newTab(DEFAULT_HOME);
+    if (!result || !result.success) notify((result && result.error) || 'Tab limit reached', 'error');
+    else await reportBounds();
+  };
+
+  const handleCloseTab = (event, id) => {
+    event.stopPropagation();
+    if (api) api.closeTab(id);
+  };
+
+  const activeTab = tabs.find((tab) => tab.id === activeTabId) || null;
+  const currentUrl = (activeTab && activeTab.url) || '';
+  const currentlyPinned = isPinned(pins, currentUrl);
+  const activePinId = (pins.find((pin) => sameSite(pin.url, currentUrl)) || {}).id || null;
+  const recentLinks = normalizeMemory(memory).recentLinks;
+
+  const updatePins = (next) => {
+    setPins(next);
+    savePins(next);
+  };
+
+  const togglePinCurrent = () => {
+    if (!isHttpUrl(currentUrl)) return;
+    if (currentlyPinned) {
+      const match = pins.find((pin) => isPinned([pin], currentUrl));
+      if (match) updatePins(removePin(pins, match.id));
+    } else {
+      updatePins(addPin(pins, { url: currentUrl, title: (activeTab && activeTab.title) || '' }));
+    }
+  };
+
+  const clearRecentLinks = () => {
+    if (typeof onMemoryChange === 'function') onMemoryChange(projectId, (prev) => ({ ...normalizeMemory(prev), recentLinks: [] }));
   };
 
   const handlePastePrompt = async () => {
@@ -406,30 +520,98 @@ export function StudioBrowser({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 px-3 pb-2 overflow-x-auto custom-scrollbar">
+        <div className="flex items-end gap-1 px-3 pb-1 overflow-x-auto custom-scrollbar" data-testid="tab-strip">
+          {tabs.map((tab) => (
+            <div
+              key={tab.id}
+              data-testid="browser-tab"
+              data-active={tab.id === activeTabId ? 'true' : 'false'}
+              onClick={() => { if (tab.id !== activeTabId) api.activateTab(tab.id); }}
+              title={tab.url}
+              className={`group shrink-0 flex items-center gap-1.5 max-w-[190px] pl-2.5 pr-1 py-1 rounded-lg border text-[10px] font-bold cursor-pointer transition-colors ${
+                tab.id === activeTabId
+                  ? 'bg-primary/15 text-primary border-primary/40'
+                  : 'border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark hover:border-primary/40'
+              }`}
+            >
+              {tab.isLoading && <Icon name="RefreshCw" size={10} className="animate-spin shrink-0" />}
+              <span className="truncate">{tab.title || tab.url}</span>
+              <button
+                type="button"
+                data-testid="tab-close"
+                onClick={(e) => handleCloseTab(e, tab.id)}
+                className="shrink-0 p-0.5 rounded hover:bg-red-500/20 hover:text-red-400"
+                title="Close tab"
+              >
+                <Icon name="X" size={10} />
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            data-testid="tab-new"
+            disabled={tabs.length >= MAX_TABS}
+            onClick={handleNewTab}
+            className="shrink-0 p-1.5 rounded-lg border border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark hover:text-primary hover:border-primary/40 disabled:opacity-30 transition-colors"
+            title={tabs.length >= MAX_TABS ? `Up to ${MAX_TABS} tabs` : 'New tab'}
+          >
+            <Icon name="Plus" size={11} />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2 px-3 pb-2 overflow-x-auto custom-scrollbar" data-testid="pins-row">
           <span className="text-[9px] font-black uppercase tracking-widest text-textMuted-light dark:text-textMuted-dark shrink-0">
-            AI Sites
+            Pinned
           </span>
-          {STUDIO_BROWSER_SITES.map((site) => (
-            <button
-              key={site.id}
-              type="button"
-              onClick={() => openSite(site)}
-              className={`shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-full border transition-colors ${
-                activeSiteId === site.id
+          {pins.map((pin) => (
+            <span
+              key={pin.id}
+              data-testid="pin-chip"
+              className={`group shrink-0 inline-flex items-center rounded-full border text-[10px] font-bold transition-colors ${
+                activePinId === pin.id
                   ? 'bg-primary/15 text-primary border-primary/40'
                   : 'border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark hover:border-primary/40 hover:text-primary'
               }`}
             >
-              {site.label}
-            </button>
+              <button type="button" onClick={() => openSite(pin)} className="pl-2.5 pr-1.5 py-1" title={pin.url}>
+                {pin.label}
+              </button>
+              <button
+                type="button"
+                data-testid="pin-remove"
+                onClick={() => updatePins(removePin(pins, pin.id))}
+                className="hidden group-hover:inline-flex pr-1.5 hover:text-red-400"
+                title="Unpin"
+              >
+                <Icon name="X" size={9} />
+              </button>
+            </span>
           ))}
+          <button
+            type="button"
+            data-testid="pin-toggle"
+            disabled={!isHttpUrl(currentUrl)}
+            onClick={togglePinCurrent}
+            className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-full border text-[10px] font-bold transition-colors disabled:opacity-30 ${currentlyPinned ? 'border-primary/40 text-primary bg-primary/10' : 'border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark hover:text-primary hover:border-primary/40'}`}
+            title={currentlyPinned ? 'Unpin this page' : 'Pin this page'}
+          >
+            <Icon name="Pin" size={10} />{currentlyPinned ? 'Pinned' : 'Pin page'}
+          </button>
         </div>
 
         <div className="px-3 pb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <p className="text-[10px] text-textMuted-light dark:text-textMuted-dark truncate min-w-0 flex-1">
             {isLoading ? 'Loading…' : title}
           </p>
+          <button
+            type="button"
+            data-testid="links-toggle"
+            onClick={() => setShowLinks((v) => !v)}
+            className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold transition-colors ${showLinks ? 'bg-primary/15 text-primary border-primary/40' : 'border-border-light dark:border-border-dark text-textMuted-light dark:text-textMuted-dark hover:text-primary hover:border-primary/40'}`}
+            title="Links you opened in this project"
+          >
+            <Icon name="Link" size={10} />Project links{recentLinks.length ? ` (${recentLinks.length})` : ''}
+          </button>
           {smartPaste ? (
             <div className="flex items-center gap-2 shrink-0" data-testid="smart-paste-bar">
               <span
@@ -457,6 +639,33 @@ export function StudioBrowser({
             </p>
           )}
         </div>
+
+        {showLinks && (
+          <div className="px-3 pb-2" data-testid="links-panel">
+            <div className="max-h-[120px] overflow-y-auto custom-scrollbar rounded-lg border border-border-light dark:border-border-dark bg-base-light dark:bg-base-dark">
+              {recentLinks.length === 0 ? (
+                <p className="p-2 text-[10px] text-textMuted-light dark:text-textMuted-dark">Pages you visit in this project will be remembered here.</p>
+              ) : recentLinks.map((link) => (
+                <button
+                  key={link.url}
+                  type="button"
+                  data-testid="project-link"
+                  onClick={() => openUrlSmart(link.url, { reuse: false }).then(() => reportBounds())}
+                  className="w-full flex items-center justify-between gap-2 px-2 py-1 text-left text-[10px] hover:bg-primary/10"
+                  title={link.url}
+                >
+                  <span className="truncate font-bold">{link.title || link.url}</span>
+                  <span className="shrink-0 text-textMuted-light dark:text-textMuted-dark">{formatLinkAge(link.ts)}</span>
+                </button>
+              ))}
+            </div>
+            {recentLinks.length > 0 && (
+              <button type="button" onClick={clearRecentLinks} className="mt-1 text-[9px] font-bold text-textMuted-light dark:text-textMuted-dark hover:text-red-400">
+                Clear list
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div
