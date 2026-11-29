@@ -121,7 +121,7 @@ export function StudioBrowser({
     }).catch((err) => {
       if (!isAbortError(err)) notify('Navigation failed', 'error');
     });
-  }, [initialUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [initialUrl]);
 
   // Mount once: show BrowserView, navigate to the seed URL, subscribe to state.
   useEffect(() => {
@@ -187,7 +187,7 @@ export function StudioBrowser({
       bootedRef.current = false;
       api.hide().catch(() => {});
     };
-  }, [api]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api]);
 
   const handleNavigateSubmit = async (event) => {
     event.preventDefault();
