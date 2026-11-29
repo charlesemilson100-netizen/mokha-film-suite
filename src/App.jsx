@@ -26,6 +26,8 @@ import { APP_VERSION } from './data/version';
 import { DeepBrain, FastBrain } from './engine/directorBrain';
 import { ImageBridge, VideoBridge } from './engine/llm';
 import { FightClub } from './components/fight/FightClub';
+import { buildCaptureItem, captureLabel } from './engine/capture';
+import { loadLastSite } from './engine/sendBack';
 import { StudioBrowser, STUDIO_BROWSER_SITES } from './components/browser/StudioBrowser';
 import { useSmartPaste } from './components/browser/useSmartPaste';
 import { DOCK_MAX_PUSH_RATIO, DOCK_MIN_RATIO, DOCK_SIDE_KEY, dockRatioFor, dockWidthPx, normalizeDockSide } from './engine/dockLayout';
@@ -93,6 +95,7 @@ export default function App() {
               { title: 'Quick Shot Presets', body: 'Click any preset to instantly fill all visual parameters. Right-click a preset for more options like applying to all shots or saving as custom.', icon: 'Wand2', highlight: null },
               { title: 'Scene Manager', body: 'Organize shots into scenes on the right panel. Right-click any shot or scene for a full action menu — director styles, color tags, move, duplicate and more.', icon: 'Film', highlight: null },
               { title: 'MOKHA Agent 🧠', body: 'Click the floating button (bottom right) to open your AI director assistant. Ask it anything about your project — or use the new Director Brain tab for deep analysis.', icon: 'Brain', highlight: null },
+              { title: 'Studio Browser, side by side', body: 'Open any AI site next to your editor. Capture text and images into your Library, Characters, Locations and Scenes, and use "Send to browser" on any shot or Fight Club prompt to fill the site\'s prompt box for you.', icon: 'Globe', highlight: null },
           ];
           const dismissOnboarding = () => { setShowOnboardingTour(false); localStorage.setItem('mokha_onboarding_done', 'true'); };
 
@@ -2402,13 +2405,12 @@ export default function App() {
               const text = typeof options.promptText === 'string'
                   ? options.promptText
                   : getStudioBrowserPromptText();
-              const targetUrl = url
-                  || (studioBrowserSeed && studioBrowserSeed.url)
-                  || (STUDIO_BROWSER_SITES[0] && STUDIO_BROWSER_SITES[0].url)
-                  || 'https://higgsfield.ai/';
+              const targetUrl = url || null;
               setStudioBrowserSeed({
                   url: targetUrl,
                   promptText: text || '',
+                  reuseSite: options.reuseSite !== false,
+                  fillText: typeof options.fillText === 'string' ? options.fillText : '',
                   nonce: Date.now()
               });
               setBrowserPanelOpen(true);
@@ -2446,6 +2448,29 @@ export default function App() {
               return () => setSubject(previous);
           };
           const smartPaste = useSmartPaste({ addToast, fallbackInsert: insertIntoEditorSubject, shortcutEnabled: browserPanelOpen });
+          const sendPromptToBrowser = (text) => {
+              const value = String(text || '').trim();
+              if (!value) { addToast('Nothing to send yet — write or generate a prompt first', 'error'); return; }
+              if (!(window.electronAPI && window.electronAPI.browser)) {
+                  fallbackCopy(value, () => addToast('Prompt copied — the Studio Browser is part of the desktop app', 'success'));
+                  return;
+              }
+              const site = loadLastSite(STUDIO_BROWSER_SITES);
+              openInAppBrowser(site.url, { promptText: value, reuseSite: true, fillText: value });
+          };
+          const handleBrowserCapture = (target, payload) => {
+              const item = buildCaptureItem(target, payload || {});
+              if (!item) { addToast('Nothing to capture — select some text first', 'error'); return false; }
+              if (target === 'prompt') setCustomPromptLibrary(prev => [...prev, item]);
+              else if (target === 'character') setGlobalCharacters(prev => [...prev, item]);
+              else if (target === 'location') setGlobalLocations(prev => [...prev, item]);
+              else if (target === 'note') updateActiveShots(prev => [...prev, item]);
+              addToast(`Saved to ${captureLabel(target)} ✓`, 'success');
+              return true;
+          };
+          const handleBrowserMemoryChange = (projectId, updater) => {
+              setProjects(prev => prev.map(p => (p.id === projectId ? { ...p, browserMemory: updater(p.browserMemory) } : p)));
+          };
           const handleBrowserPanelModeChange = (mode) => {
               if (mode === 'half') {
                   setBrowserPanelMode('half');
@@ -2492,7 +2517,7 @@ export default function App() {
                   unsubs.push(window.electronAPI.browser.onMenuOpen(() => openStudioBrowser()));
               }
               if (window.electronAPI.browser.onOpenUrl) {
-                  unsubs.push(window.electronAPI.browser.onOpenUrl((url) => openInAppBrowser(url)));
+                  unsubs.push(window.electronAPI.browser.onOpenUrl((url) => openInAppBrowser(url, { reuseSite: false })));
               }
               return () => { unsubs.forEach((fn) => { if (typeof fn === 'function') fn(); }); };
           }, []);
@@ -5044,6 +5069,9 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                                                )}
                                                            </div>
                                                            <p className="text-xs text-textMain-light dark:text-textMain-dark leading-relaxed mb-4 flex-1 font-mono bg-input-light dark:bg-input-dark/50 p-2 rounded border border-border-light dark:border-border-dark/50">{p.text}</p>
+                                                           {p.sourceUrl && (
+                                                               <button onClick={() => openInAppBrowser(p.sourceUrl, { reuseSite: false })} className="mb-3 -mt-2 text-left text-[10px] text-cyan-500 hover:underline truncate" title={p.sourceUrl}>Source: {p.sourceUrl}</button>
+                                                           )}
                                                            <div className="flex flex-col gap-3 mt-auto">
                                                                <div className="flex items-center gap-1.5 flex-wrap">
                                                                    {Object.entries(p.prec).map(([model, prec]) => (
@@ -6227,7 +6255,14 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        <div className="flex-1 min-w-0 h-full p-2 pointer-events-auto">
                            <StudioBrowser
                                key="studio-browser-panel"
-                               initialUrl={(studioBrowserSeed && studioBrowserSeed.url) || STUDIO_BROWSER_SITES[0].url}
+                               seedUrl={studioBrowserSeed ? studioBrowserSeed.url : null}
+                               seedNonce={studioBrowserSeed ? studioBrowserSeed.nonce : 0}
+                               seedReuse={studioBrowserSeed ? studioBrowserSeed.reuseSite !== false : true}
+                               seedFill={studioBrowserSeed ? studioBrowserSeed.fillText || '' : ''}
+                               projectId={activeProject.id}
+                               memory={activeProject.browserMemory}
+                               onMemoryChange={handleBrowserMemoryChange}
+                               onCapture={handleBrowserCapture}
                                seedPrompt={(studioBrowserSeed && studioBrowserSeed.promptText) || ''}
                                getPromptText={getStudioBrowserPromptText}
                                panelMode={browserPanelMode}
@@ -6298,7 +6333,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                )}
 
                {/* Performance Settings Modal */}
-               {showFightClub && <FightClub dock={{ side: browserDockSide, px: browserDockPx }} characters={globalCharacters} locations={globalLocations} incoming={fightHandoff} editorShot={editingIndex >= 0 && shots[editingIndex] ? { shot: shots[editingIndex], index: editingIndex, sceneId: activeSceneId, label: `Shot ${editingIndex + 1}` } : ((subject || '').trim() ? { shot: { id: '', subject, dialogues, selections }, index: -1, sceneId: activeSceneId, label: 'This prompt' } : null)} onClose={() => setShowFightClub(false)} onApply={applyFightClub} onUpdateShot={updateShotFromFight} />}
+               {showFightClub && <FightClub dock={{ side: browserDockSide, px: browserDockPx }} characters={globalCharacters} locations={globalLocations} incoming={fightHandoff} editorShot={editingIndex >= 0 && shots[editingIndex] ? { shot: shots[editingIndex], index: editingIndex, sceneId: activeSceneId, label: `Shot ${editingIndex + 1}` } : ((subject || '').trim() ? { shot: { id: '', subject, dialogues, selections }, index: -1, sceneId: activeSceneId, label: 'This prompt' } : null)} onClose={() => setShowFightClub(false)} onApply={applyFightClub} onUpdateShot={updateShotFromFight} onSendToBrowser={sendPromptToBrowser} />}
                {showSettings && (
                    <PerformanceSettingsModal
                        settings={perfSettings}
@@ -6840,6 +6875,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Lock" label={s.locked ? 'Unlock Shot' : 'Lock Shot'} action={() => toggleShotLock(i)} />
                                <MenuItem icon="Clipboard" label="Copy Prompt" action={() => { fallbackCopy(getFinalPromptText(s), () => addToast('Prompt copied ✓', 'success')); }} />
                                <MenuItem icon="Globe" label="Copy & Open Browser" action={() => { const text = getFinalPromptText(s); fallbackCopy(text, () => { openStudioBrowser(STUDIO_BROWSER_SITES[0].url, text); addToast('Prompt copied — paste in Studio Browser', 'success'); }); }} />
+                               <MenuItem icon="Send" label="Send to browser" action={() => sendPromptToBrowser(getFinalPromptText(s))} />
                                <MenuItem icon="MessageSquare" label="Send to MOKHA Agent" action={() => { window.dispatchEvent(new CustomEvent('mokha:sendToAgent', { detail: { text: `Shot ${i+1}: ${getFinalPromptText(s)}`, label: 'shot prompt' } })); closeCtxMenu(); addToast('Sent to MOKHA Agent ✓', 'success'); }} />
                                <MenuItem icon="Zap" label="Copy Shotified Prompt" action={() => { const compressed = shotifyPrompt(s.subject, s.selections, s.sfx, s.bgm, s.dialogues, s.mode || 'video', videoPlatform, s.negativePrompt); fallbackCopy(compressed, () => addToast(`Shotified prompt copied (${videoPlatform}) ✓`, 'success')); }} />
                                <MenuItem icon="Copy" label="Copy Shot" action={() => { copiedShotRef.current = JSON.parse(JSON.stringify(s)); addToast('Shot copied ✓', 'success'); }} />
@@ -6923,6 +6959,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Copy" label="Duplicate Shot" action={() => handleDuplicateShot(i)} />
                                <MenuItem icon="Clipboard" label="Copy Prompt" action={() => fallbackCopy(getFinalPromptText(s), () => addToast('Prompt copied ✓', 'success'))} />
                                <MenuItem icon="Globe" label="Copy & Open Browser" action={() => { const text = getFinalPromptText(s); fallbackCopy(text, () => { openStudioBrowser(STUDIO_BROWSER_SITES[0].url, text); addToast('Prompt copied — paste in Studio Browser', 'success'); }); }} />
+                               <MenuItem icon="Send" label="Send to browser" action={() => sendPromptToBrowser(getFinalPromptText(s))} />
                                <MenuItem icon="Zap" label="Copy Shotified Prompt" action={() => { const c = shotifyPrompt(s.subject, s.selections, s.sfx, s.bgm, s.dialogues, s.mode || 'video', videoPlatform, s.negativePrompt); fallbackCopy(c, () => addToast('Shotified prompt copied ✓', 'success')); }} />
                                <Divider />
                                <SubMenuWrapper submenuKey="fs-status" trigger={<MenuItem icon="Activity" label="Set Status" hasArrow action={() => {}} />}>
@@ -6962,6 +6999,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                </div>
                                <MenuItem icon="Clipboard" label="Copy Prompt" action={() => fallbackCopy(fav.text || fav.subject || '', () => addToast('Prompt copied ✓', 'success'))} />
                                <MenuItem icon="Globe" label="Copy & Open Browser" action={() => { const text = fav.text || fav.subject || ''; fallbackCopy(text, () => { openStudioBrowser(STUDIO_BROWSER_SITES[0].url, text); addToast('Prompt copied — paste in Studio Browser', 'success'); }); }} />
+                               <MenuItem icon="Send" label="Send to browser" action={() => sendPromptToBrowser(fav.text || fav.subject || '')} />
                                <MenuItem icon="Plus" label="Insert as New Shot" action={() => insertFavoriteAsShot(fav.id)} />
                                <MenuItem icon="Layers" label="Insert into All Scenes" action={() => insertFavoriteIntoAllScenes(fav.id)} />
                                <Divider />

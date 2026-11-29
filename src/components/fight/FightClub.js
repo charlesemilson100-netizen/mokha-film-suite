@@ -82,7 +82,7 @@ const ViewSwitch = ({ value, onChange }) => (
     </div>
 );
 
-export const FightClub = ({ onClose, onApply, onUpdateShot, incoming, editorShot, characters = [], locations = [], dock = { side: 'right', px: 0 } }) => {
+export const FightClub = ({ onClose, onApply, onUpdateShot, incoming, editorShot, onSendToBrowser, characters = [], locations = [], dock = { side: 'right', px: 0 } }) => {
     const [draft, setDraft] = useState(freshDraft);
     const [saved, setSaved] = useState(loadSaved);
     const [frame, setFrame] = useState({ x: 40, y: 24, w: 1180, h: 760 });
@@ -433,6 +433,7 @@ export const FightClub = ({ onClose, onApply, onUpdateShot, incoming, editorShot
                     </div>
                     <div className="flex flex-col min-h-0 p-3" onContextMenu={(event) => openMenu(event, [
                         { label: 'Copy prompt', icon: 'Copy', run: () => navigator.clipboard.writeText(prompt) },
+                        ...(onSendToBrowser ? [{ label: 'Send to browser', icon: 'Send', run: () => onSendToBrowser(prompt) }] : []),
                         { label: 'Send as a scene', icon: 'Film', run: () => onApply(draft) },
                         ...(canUpdate ? [{ label: 'Update the linked shot', icon: 'Link', run: () => onUpdateShot(draft) }] : [])
                     ])}>
@@ -464,6 +465,7 @@ export const FightClub = ({ onClose, onApply, onUpdateShot, incoming, editorShot
                         </div>
                         <div className="flex gap-2 mt-3">
                             <button onClick={() => navigator.clipboard.writeText(prompt)} className={`py-2 px-3 rounded-lg border border-border-light dark:border-border-dark text-xs font-bold ${press}`}>Copy</button>
+                            {onSendToBrowser && <button data-testid="fight-send-browser" onClick={() => onSendToBrowser(prompt)} className={`py-2 px-3 rounded-lg border border-cyan-500/40 text-cyan-400 text-xs font-bold ${press}`} title="Fill this prompt into your AI site in the Studio Browser"><Icon name="Send" size={12} className="inline mr-1" />Send to browser</button>}
                             {canUpdate && <button onClick={() => onUpdateShot(draft)} className={`flex-1 py-2 rounded-lg border border-sky-500/40 text-sky-300 text-xs font-bold ${press}`}>Update {draft.source.label}</button>}
                             <button onClick={() => onApply(draft)} className={`flex-1 py-2 rounded-lg bg-primary text-white text-xs font-bold ${press}`}>Send as scene</button>
                         </div>
