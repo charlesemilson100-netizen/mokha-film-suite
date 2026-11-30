@@ -129,7 +129,7 @@ export default function App() {
           const [showThemePicker, setShowThemePicker] = useState(false);
           useEffect(() => {
               const handler = (e) => {
-                  if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setShowCommandPalette(p => !p); }
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'k' && !activeRoomRef.current) { e.preventDefault(); setShowCommandPalette(p => !p); }
               };
               window.addEventListener('keydown', handler);
               return () => window.removeEventListener('keydown', handler);
@@ -221,6 +221,8 @@ export default function App() {
 
           const [currentView, setCurrentView] = useState('dashboard');
           const [activeRoom, setActiveRoom] = useState(null); // { id, params }
+          const activeRoomRef = useRef(null);
+          activeRoomRef.current = activeRoom;
           const openRoomView = (id, params = {}) => setActiveRoom({ id, params, nonce: Date.now() });
           const [studioBrowserSeed, setStudioBrowserSeed] = useState(null); // { url, promptText, nonce }
           const [browserPanelOpen, setBrowserPanelOpen] = useState(false);
@@ -363,6 +365,8 @@ export default function App() {
           const exportJsonRef = React.useRef(null);
           React.useEffect(() => {
               const handler = (e) => {
+                  // Rooms own the keyboard while open (they have their own undo, save, etc.).
+                  if (activeRoomRef.current) return;
                   const tag = document.activeElement?.tagName?.toLowerCase();
                   const isInput = tag === 'input' || tag === 'textarea' || tag === 'select' || document.activeElement?.isContentEditable;
                   const isMod = e.ctrlKey || e.metaKey;
@@ -3018,6 +3022,7 @@ export default function App() {
                       if (e.code === 'Space') keys.push('space');
                       else if (key && !['Control', 'Alt', 'Shift', 'Meta', 'AltGraph'].includes(key)) keys.push(key.toLowerCase());
                   };
+                  if (activeRoomRef.current) return;
                   // Handle recording new shortcut
                   if (recordingShortcutFor) {
                       e.preventDefault();
@@ -6245,6 +6250,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        activeSceneId,
                        addToast,
                        compileShotPrompt: getFinalPromptText,
+                       confirm: appConfirm,
                        globalCharacters,
                        sendTextToAI,
                        aiTargets: AI_TARGETS,
