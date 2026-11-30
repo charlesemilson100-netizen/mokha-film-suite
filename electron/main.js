@@ -317,6 +317,7 @@ registerFileIpc({
   dialog,
   BrowserWindow,
   shell,
+  net,
   getMainWindow: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined)
 });
 

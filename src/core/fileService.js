@@ -52,15 +52,20 @@ export async function saveFile({ data, fileName, mime, filters }) {
     return { success: true, filePath: fileName };
 }
 
-export async function exportPdfHtml({ html, fileName, widthMm, heightMm }) {
+/**
+ * @param fonts      [{ family, weight, style, url, unicodeRange }] embedded by the main process
+ * @param fontCss    @font-face CSS used by the browser print fallback instead
+ */
+export async function exportPdfHtml({ html, fileName, widthMm, heightMm, fonts, fontCss }) {
     const api = electronApi();
     if (api && api.exportPdf) {
-        const result = await api.exportPdf({ html, fileName, widthMm, heightMm });
+        const result = await api.exportPdf({ html, fileName, widthMm, heightMm, fonts });
         if (result && result.success) return result;
         if (result && result.canceled) return { success: false, canceled: true };
         throw new Error((result && result.error) || 'PDF export failed');
     }
-    return printHtmlInBrowser(html);
+    const withFonts = fontCss ? html.replace('</head>', `<style>${fontCss}</style></head>`) : html;
+    return printHtmlInBrowser(withFonts);
 }
 
 // Web fallback: print the same page HTML through the browser print dialog.

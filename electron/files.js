@@ -2,6 +2,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const { fileURLToPath } = require('url');
 
 const fsp = fs.promises;
 const MM_PER_INCH = 25.4;
@@ -33,6 +34,49 @@ async function chooseSavePath({ dialog, parent, defaultName, filters }) {
   });
   if (result.canceled || !result.filePath) return null;
   return result.filePath;
+}
+
+const MAX_FONT_BYTES = 5 * 1024 * 1024;
+
+function isAllowedFontUrl(url) {
+  return /^file:/i.test(url) || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(url);
+}
+
+async function fetchBytes(net, url) {
+  if (/^file:/i.test(url)) return fsp.readFile(fileURLToPath(url));
+  const response = await net.fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+}
+
+/**
+ * The print window loads a temp file, so app-relative font URLs would not
+ * resolve there. Fonts are embedded as data URLs instead.
+ */
+async function inlineFontCss(net, fonts) {
+  if (!Array.isArray(fonts) || !fonts.length) return '';
+  const rules = await Promise.all(fonts.map(async (f) => {
+    if (!f || typeof f.url !== 'string' || !isAllowedFontUrl(f.url)) return '';
+    try {
+      const bytes = await fetchBytes(net, f.url);
+      if (bytes.length > MAX_FONT_BYTES) return '';
+      const family = String(f.family || '').replace(/['"\\<>]/g, '');
+      const style = f.style === 'italic' ? 'italic' : 'normal';
+      const weight = Number(f.weight) || 400;
+      const range = typeof f.unicodeRange === 'string' && /^[U+0-9A-Fa-f?,\s-]+$/.test(f.unicodeRange) ? `unicode-range:${f.unicodeRange};` : '';
+      return `@font-face{font-family:'${family}';font-style:${style};font-weight:${weight};src:url(data:font/woff2;base64,${bytes.toString('base64')}) format('woff2');${range}}`;
+    } catch (error) {
+      console.warn('[export:pdf] font not embedded', f.url, error.message);
+      return '';
+    }
+  }));
+  return rules.filter(Boolean).join('\n');
+}
+
+function injectHead(html, css) {
+  if (!css) return html;
+  const tag = `<style data-embedded-fonts>${css}</style>`;
+  return html.includes('</head>') ? html.replace('</head>', `${tag}</head>`) : tag + html;
 }
 
 async function renderHtmlToPdf(BrowserWindow, html, { widthMm, heightMm }) {
@@ -68,7 +112,7 @@ async function renderHtmlToPdf(BrowserWindow, html, { widthMm, heightMm }) {
   }
 }
 
-function registerFileIpc({ ipcMain, dialog, BrowserWindow, shell, getMainWindow }) {
+function registerFileIpc({ ipcMain, dialog, BrowserWindow, shell, net, getMainWindow }) {
   ipcMain.handle('save-file', async (_event, options = {}) => {
     try {
       const defaultName = sanitizeFileName(options.defaultName, 'export.txt');
@@ -105,7 +149,9 @@ function registerFileIpc({ ipcMain, dialog, BrowserWindow, shell, getMainWindow 
     try {
       const widthMm = Number(options.widthMm) || 210;
       const heightMm = Number(options.heightMm) || 297;
-      const pdf = await renderHtmlToPdf(BrowserWindow, String(options.html || ''), { widthMm, heightMm });
+      const fontCss = net ? await inlineFontCss(net, options.fonts) : '';
+      const html = injectHead(String(options.html || ''), fontCss);
+      const pdf = await renderHtmlToPdf(BrowserWindow, html, { widthMm, heightMm });
       const defaultName = sanitizeFileName(options.fileName, 'document.pdf');
       const filePath = await chooseSavePath({
         dialog,
@@ -127,4 +173,4 @@ function registerFileIpc({ ipcMain, dialog, BrowserWindow, shell, getMainWindow 
   });
 }
 
-module.exports = { registerFileIpc, renderHtmlToPdf, sanitizeFileName, toBuffer };
+module.exports = { registerFileIpc, renderHtmlToPdf, inlineFontCss, injectHead, sanitizeFileName, toBuffer };
