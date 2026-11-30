@@ -155,7 +155,8 @@ function ensureStudioBrowserView() {
 
   wireStudioBrowserEvents(studioBrowserView);
   browserBridge.attachContextMenu(studioBrowserView);
-  studioBrowserView.webContents.loadURL(STUDIO_HOME);
+  // A caller (navigate, send-to-ai) usually replaces this load right away; ERR_ABORTED is expected.
+  studioBrowserView.webContents.loadURL(STUDIO_HOME).catch(() => {});
   return studioBrowserView;
 }
 

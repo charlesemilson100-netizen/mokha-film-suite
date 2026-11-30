@@ -2386,9 +2386,12 @@ export default function App() {
                   || (studioBrowserSeed && studioBrowserSeed.url)
                   || (STUDIO_BROWSER_SITES[0] && STUDIO_BROWSER_SITES[0].url)
                   || 'https://higgsfield.ai/';
+              // navigate:false shows the panel without loading anything, for callers
+              // (the Electron send-to-ai bridge) that drive navigation themselves.
               setStudioBrowserSeed({
-                  url: targetUrl,
+                  url: options.navigate === false && studioBrowserSeed ? studioBrowserSeed.url : targetUrl,
                   promptText: text || '',
+                  navigate: options.navigate !== false,
                   nonce: Date.now()
               });
               setBrowserPanelOpen(true);
@@ -2469,7 +2472,7 @@ export default function App() {
                   openInAppBrowser(site.url, { promptText: body });
                   return { success: false, copied: true };
               }
-              openInAppBrowser(site.url, { promptText: body });
+              openInAppBrowser(site.url, { promptText: body, navigate: false });
               addToast(`${autoSend ? 'Sending' : 'Pasting'} to ${site.label}…`, 'info', 2500);
               try {
                   const result = await bridge.sendToAI({ site: site.id, text: body, autoSend });
@@ -6307,6 +6310,8 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                key="studio-browser-panel"
                                initialUrl={(studioBrowserSeed && studioBrowserSeed.url) || STUDIO_BROWSER_SITES[0].url}
                                seedPrompt={(studioBrowserSeed && studioBrowserSeed.promptText) || ''}
+                               skipInitialNavigate={!!studioBrowserSeed && studioBrowserSeed.navigate === false}
+                               seedNonce={studioBrowserSeed ? studioBrowserSeed.nonce : 0}
                                getPromptText={getStudioBrowserPromptText}
                                panelMode={browserPanelMode}
                                onPanelModeChange={handleBrowserPanelModeChange}

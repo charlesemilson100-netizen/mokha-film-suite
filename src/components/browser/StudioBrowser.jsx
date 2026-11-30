@@ -29,6 +29,8 @@ export function StudioBrowser({
   getPromptText,
   initialUrl,
   seedPrompt,
+  skipInitialNavigate = false,
+  seedNonce,
   onClose,
   onToast,
   panelMode = 'half',
@@ -116,16 +118,16 @@ export function StudioBrowser({
     return () => { cancelled = true; };
   }, [suspended, api, reportBounds]);
 
-  // Navigate when the seed URL changes while the panel stays mounted.
+  // Navigate on each new seed request while the panel stays mounted.
   useEffect(() => {
-    if (!api || !initialUrl || !bootedRef.current) return;
+    if (!api || !initialUrl || !bootedRef.current || skipInitialNavigate) return;
     api.navigate(initialUrl).then(() => {
       setUrlDraft(initialUrl);
       return reportBounds();
     }).catch((err) => {
       if (!isAbortError(err)) notify('Navigation failed', 'error');
     });
-  }, [initialUrl]);
+  }, [initialUrl, seedNonce]);
 
   // Mount once: show BrowserView, navigate to the seed URL, subscribe to state.
   useEffect(() => {
@@ -143,13 +145,15 @@ export function StudioBrowser({
       const bounds = await reportBounds();
       if (cancelled) return;
       await api.show(bounds || undefined);
-      try {
-        await api.navigate(startUrl);
-        if (!cancelled) setUrlDraft(startUrl);
-      } catch (err) {
-        if (!isAbortError(err)) {
-          console.error('Studio Browser navigate failed', err);
-          if (!cancelled) notify('Could not open Studio Browser', 'error');
+      if (!skipInitialNavigate) {
+        try {
+          await api.navigate(startUrl);
+          if (!cancelled) setUrlDraft(startUrl);
+        } catch (err) {
+          if (!isAbortError(err)) {
+            console.error('Studio Browser navigate failed', err);
+            if (!cancelled) notify('Could not open Studio Browser', 'error');
+          }
         }
       }
       if (cancelled) return;
