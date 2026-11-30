@@ -6840,7 +6840,27 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
 
                    const menuWidth = 220;
                    const menuLeft = Math.min(ctxMenu.x, window.innerWidth - menuWidth - 8);
-                   const menuTop = Math.min(ctxMenu.y, window.innerHeight - 400);
+                   const menuTop = Math.max(8, Math.min(ctxMenu.y, window.innerHeight - 400));
+                   // Menus vary in height; flip/shift after layout so every item stays reachable.
+                   const fitCtxMenuToViewport = (el) => {
+                       if (!el) return;
+                       const body = el.querySelector('[data-ctx-menu-body]');
+                       if (!body) return;
+                       const margin = 8;
+                       const available = window.innerHeight - margin * 2;
+                       // offsetHeight ignores open submenus, which overflow sideways by design.
+                       const { scrollTop } = body;
+                       body.style.maxHeight = '';
+                       body.style.overflowY = '';
+                       const natural = body.offsetHeight;
+                       if (natural > available) {
+                           body.style.maxHeight = `${available}px`;
+                           body.style.overflowY = 'auto';
+                           body.scrollTop = scrollTop;
+                       }
+                       const height = Math.min(natural, available);
+                       el.style.top = `${Math.max(margin, Math.min(ctxMenu.y, window.innerHeight - height - margin))}px`;
+                   };
 
                    // Dispatch to correct menu based on type
                    let menuContent = null;
@@ -7461,8 +7481,9 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
 
                    return (
                        <div className="fixed z-[99999] animate-fade-in" style={{ left: menuLeft, top: menuTop }}
-                           role="menu" onClick={e => e.stopPropagation()}>
-                           <div className="bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark rounded-xl shadow-2xl py-1.5 w-52 overflow-visible">
+                           role="menu" onClick={e => e.stopPropagation()}
+                           ref={fitCtxMenuToViewport}>
+                           <div data-ctx-menu-body className="bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark rounded-xl shadow-2xl py-1.5 w-52 overflow-visible">
                                {menuContent}
                            </div>
                        </div>
