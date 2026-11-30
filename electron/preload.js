@@ -43,6 +43,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     pastePrompt: (text) => ipcRenderer.invoke('browser:paste-prompt', text),
     getState: () => ipcRenderer.invoke('browser:get-state'),
     getSelection: () => ipcRenderer.invoke('browser:get-selection'),
+    sendToAI: (payload) => ipcRenderer.invoke('browser:send-to-ai', payload),
+    readLastReply: (payload) => ipcRenderer.invoke('browser:read-last-reply', payload),
+    onToApp: (callback) => {
+      const listener = (_event, message) => callback(message || {});
+      ipcRenderer.on('browser:to-app', listener);
+      return () => ipcRenderer.removeListener('browser:to-app', listener);
+    },
     onState: (callback) => {
       const listener = (_event, state) => callback(state);
       ipcRenderer.on('browser:state', listener);

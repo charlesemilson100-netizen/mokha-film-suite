@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../ui/Icon';
+import { getAiTarget } from '../../core/aiBridge';
 
 export const STUDIO_BROWSER_SITES = [
   { id: 'higgsfield', label: 'Higgsfield', url: 'https://higgsfield.ai/' },
@@ -44,6 +45,8 @@ export function StudioBrowser({
   const [canGoForward, setCanGoForward] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [activeSiteId, setActiveSiteId] = useState(null);
+  const [aiSiteId, setAiSiteId] = useState(null);
+  const [aiBusy, setAiBusy] = useState(false);
   const [lastPrompt, setLastPrompt] = useState(seedPrompt || '');
 
   const notify = useCallback((message, type = 'success') => {
@@ -84,6 +87,7 @@ export function StudioBrowser({
       }
     });
     setActiveSiteId(match ? match.id : null);
+    setAiSiteId(state.aiSite || null);
   }, []);
 
   useEffect(() => {
@@ -277,6 +281,36 @@ export function StudioBrowser({
     notify('Sent selection to editor ✓', 'success');
   };
 
+  const aiSite = aiSiteId && api && api.sendToAI ? getAiTarget(aiSiteId) : null;
+
+  const handleSendToAI = async () => {
+    const text = readPrompt();
+    if (!text) {
+      notify('No prompt to send — write one in the editor first', 'error');
+      return;
+    }
+    setLastPrompt(text);
+    setAiBusy(true);
+    try {
+      const result = await api.sendToAI({ site: aiSite.id, text, autoSend: true });
+      if (result && result.success) notify(result.sent ? `Sent to ${aiSite.label} ✓` : `Pasted into ${aiSite.label} — press Enter to send`, 'success');
+      else notify((result && result.error) || `Could not send to ${aiSite.label}`, 'error');
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const handleInsertReply = async () => {
+    if (typeof onSendToEditor !== 'function') return;
+    const result = await api.readLastReply({ site: aiSite.id });
+    if (result && result.success && result.text) {
+      onSendToEditor(result.text);
+      notify(`Inserted the last ${aiSite.label} reply ✓`, 'success');
+    } else {
+      notify((result && result.error) || 'No reply yet', 'error');
+    }
+  };
+
   const setMode = (mode) => {
     if (typeof onPanelModeChange === 'function') onPanelModeChange(mode);
   };
@@ -371,6 +405,16 @@ export function StudioBrowser({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {aiSite && (
+              <>
+                <button type="button" onClick={handleSendToAI} disabled={aiBusy} data-browser-send-ai="true" className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 hover:bg-emerald-500/25 transition-colors disabled:opacity-50" title={`Type the editor prompt into ${aiSite.label} and send it`}>
+                  <span className="inline-flex items-center gap-1"><Icon name={aiBusy ? 'Timer' : 'Send'} size={12} className={aiBusy ? 'animate-spin' : ''} />Send to {aiSite.label}</span>
+                </button>
+                <button type="button" onClick={handleInsertReply} data-browser-insert-reply="true" className="px-3 py-1.5 rounded-lg text-xs font-bold border border-border-light dark:border-border-dark hover:border-primary/40 transition-colors" title={`Insert the last ${aiSite.label} reply into the editor`}>
+                  <span className="inline-flex items-center gap-1"><Icon name="Download" size={12} />Insert Reply</span>
+                </button>
+              </>
+            )}
             <button type="button" onClick={handleSendToEditor} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500/15 text-cyan-500 border border-cyan-500/30 hover:bg-cyan-500/25 transition-colors" title="Send selected/copied text to the editor">
               <span className="inline-flex items-center gap-1"><Icon name="Send" size={12} />Send to Editor</span>
             </button>
@@ -411,7 +455,7 @@ export function StudioBrowser({
             {isLoading ? 'Loading…' : title}
           </p>
           <p className="text-[9px] text-textMuted-light dark:text-textMuted-dark shrink-0">
-            Select text → Send to Editor · or Paste Prompt into the site
+            {aiSite ? 'Right-click the page for more: send selection to Editor / Export Studio, insert reply' : 'Select text → Send to Editor · or Paste Prompt into the site · right-click for more'}
           </p>
         </div>
       </div>

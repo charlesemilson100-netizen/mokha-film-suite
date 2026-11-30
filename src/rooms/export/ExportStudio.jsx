@@ -15,6 +15,8 @@ import { ImagesPanel } from './ImagesPanel';
 import { Inspector } from './Inspector';
 import { Library } from './Library';
 import { EXPORT_FORMATS, exportDocument } from './render';
+import { BlockMenu } from './BlockMenu';
+import { AI_TARGETS, loadAiTemplates } from '../../core/aiBridge';
 
 const BASE_SCALE = 96 / 25.4;
 const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -330,6 +332,53 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
         if (type !== 'pageBreak') setTimeout(() => { setEditingBlockId(block.id); setScrollTarget({ kind: 'block', id: block.id, at: Date.now() }); }, 30);
     }, [commit, selection]);
 
+    const [blockMenu, setBlockMenu] = useState(null);
+    const closeBlockMenu = useCallback(() => setBlockMenu(null), []);
+    const openBlockMenu = useCallback((e, blockId) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (editingBlockId && editingBlockId !== blockId) stopEdit();
+        setSelection({ kind: 'block', id: blockId });
+        setBlockMenu({ x: e.clientX, y: e.clientY, blockId, templates: loadAiTemplates() });
+    }, [editingBlockId, stopEdit]);
+
+    const insertBlockAfter = useCallback((afterId, type, text) => {
+        const block = createBlock(type, text);
+        commit(d => {
+            const index = d.blocks.findIndex(b => b.id === afterId);
+            const blocks = d.blocks.slice();
+            blocks.splice(index >= 0 ? index + 1 : blocks.length, 0, block);
+            return { ...d, blocks };
+        });
+        setSelection({ kind: 'block', id: block.id });
+        setScrollTarget({ kind: 'block', id: block.id, at: Date.now() });
+    }, [commit]);
+
+    const browserApi = typeof window !== 'undefined' && window.electronAPI ? window.electronAPI.browser : null;
+    const handleBlockAction = useCallback(async (action, payload = {}) => {
+        const block = docRef.current?.blocks.find(b => b.id === blockMenu?.blockId);
+        if (!block) return;
+        const text = String(block.text || '').trim();
+        if (action === 'edit') startEdit(block.id);
+        else if (action === 'copy') {
+            try { await navigator.clipboard.writeText(text); toast('Copied', 'success'); } catch (_) { toast('Clipboard blocked — select the text and press Ctrl+C', 'warning'); }
+        } else if (action === 'send') {
+            const send = contextRef.current.sendTextToAI;
+            if (send) send({ text, target: payload.target, templateId: payload.templateId, autoSend: payload.autoSend !== false });
+        } else if (action === 'insert-reply') {
+            const result = browserApi && browserApi.readLastReply ? await browserApi.readLastReply({}) : null;
+            if (result && result.success && result.text) {
+                insertBlockAfter(block.id, 'action', result.text);
+                toast('Inserted the last AI reply', 'success');
+            } else toast((result && result.error) || 'Open ChatGPT or Gemini in the Studio Browser first', 'warning');
+        } else if (action === 'toggle-hidden') {
+            commit(d => ({ ...d, blocks: d.blocks.map(b => (b.id === block.id ? { ...b, hidden: !b.hidden } : b)) }));
+        } else if (action === 'delete') {
+            commit(d => ({ ...d, blocks: d.blocks.filter(b => b.id !== block.id), images: d.images.map(img => (img.afterBlockId === block.id ? { ...img, anchor: 'free', afterBlockId: null, page: currentPage } : img)) }));
+            setSelection(null);
+        }
+    }, [blockMenu, startEdit, toast, browserApi, insertBlockAfter, commit, currentPage]);
+
     const deleteBlock = useCallback((id) => {
         commit(d => ({ ...d, blocks: d.blocks.filter(b => b.id !== id), images: d.images.map(img => (img.afterBlockId === id ? { ...img, anchor: 'free', afterBlockId: null, page: currentPage } : img)) }));
         setSelection(null);
@@ -621,7 +670,20 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
                     onDropFiles={(files, page, x, y) => addFiles(files, page, x, y)}
                     onDropImageData={(data, page, x, y) => placeImage(data, { page, x, y })}
                     onPageFocus={(page) => setCurrentPage(page.kind === 'title' ? -1 : page.contentIndex)}
+                    onBlockContextMenu={openBlockMenu}
                 />
+                {blockMenu && docRef.current?.blocks.some(b => b.id === blockMenu.blockId) && (
+                    <BlockMenu
+                        x={blockMenu.x}
+                        y={blockMenu.y}
+                        block={docRef.current.blocks.find(b => b.id === blockMenu.blockId)}
+                        targets={AI_TARGETS}
+                        templates={blockMenu.templates}
+                        canReadReply={!!(browserApi && browserApi.readLastReply)}
+                        onAction={handleBlockAction}
+                        onClose={closeBlockMenu}
+                    />
+                )}
 
                 <div className="w-[300px] shrink-0 border-l border-white/10 bg-[#0f1218] flex flex-col min-h-0">
                     <Inspector

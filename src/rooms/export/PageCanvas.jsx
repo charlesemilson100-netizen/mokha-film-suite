@@ -193,6 +193,7 @@ const round = (n) => Math.round(n * 10) / 10;
 export function PageCanvas({
     doc, layout, scale, assetUrl, selection, editingBlockId, scrollTarget,
     onSelect, onStartEdit, onEditText, onStopEdit, onImageChange, onImageChangeEnd, onDropFiles, onDropImageData, onPageFocus,
+    onBlockContextMenu,
 }) {
     const containerRef = useRef(null);
     const [hoverBlock, setHoverBlock] = useState(null);
@@ -273,6 +274,7 @@ export function PageCanvas({
                                                 onMouseLeave={() => setHoverBlock(h => (h === r.blockId ? null : h))}
                                                 onClick={(e) => { e.stopPropagation(); onSelect({ kind: 'block', id: r.blockId }); }}
                                                 onDoubleClick={(e) => { e.stopPropagation(); onStartEdit(r.blockId); }}
+                                                onContextMenu={(e) => onBlockContextMenu && onBlockContextMenu(e, r.blockId)}
                                                 style={{
                                                     position: 'absolute',
                                                     left: (r.x - 1) * scale,

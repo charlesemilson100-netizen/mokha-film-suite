@@ -6,6 +6,8 @@ const { pathToFileURL } = require('url');
 const isDev = require('electron-is-dev');
 const { createStore, registerStoreIpc } = require('./store');
 const { registerFileIpc } = require('./files');
+const { createBrowserBridge, registerBrowserBridgeIpc } = require('./browserBridge');
+const { siteForUrl } = require('./aiSites');
 
 const ASSET_SCHEME = 'mokha-asset';
 protocol.registerSchemesAsPrivileged([
@@ -95,11 +97,14 @@ function getStudioBrowserState() {
       canGoBack: false,
       canGoForward: false,
       isLoading: false,
-      visible: false
+      visible: false,
+      aiSite: null
     };
   }
   const wc = studioBrowserView.webContents;
+  const aiSite = siteForUrl(wc.getURL());
   return {
+    aiSite: aiSite ? aiSite.id : null,
     url: wc.getURL() || STUDIO_HOME,
     title: wc.getTitle() || 'Studio Browser',
     canGoBack: wc.canGoBack(),
@@ -149,6 +154,7 @@ function ensureStudioBrowserView() {
   });
 
   wireStudioBrowserEvents(studioBrowserView);
+  browserBridge.attachContextMenu(studioBrowserView);
   studioBrowserView.webContents.loadURL(STUDIO_HOME);
   return studioBrowserView;
 }
@@ -213,6 +219,17 @@ function destroyStudioBrowser() {
   }
   studioBrowserView = null;
 }
+
+const browserBridge = createBrowserBridge({
+  clipboard,
+  Menu,
+  ensureView: ensureStudioBrowserView,
+  isVisible: () => studioBrowserVisible,
+  showBrowser: () => showStudioBrowser(),
+  getMainWindow: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined),
+  emitState: emitStudioBrowserState
+});
+registerBrowserBridgeIpc(ipcMain, browserBridge);
 
 function createSplash() {
   splashWindow = new BrowserWindow({

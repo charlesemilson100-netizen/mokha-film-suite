@@ -2503,15 +2503,25 @@ export default function App() {
           };
           exportJsonRef.current = handleExportJSON;
 
+          const handleSendBrowserTextToEditorRef = useRef(handleSendBrowserTextToEditor);
+          handleSendBrowserTextToEditorRef.current = handleSendBrowserTextToEditor;
           // Bus listeners read handlers through a ref so they always see current state.
           const busHandlersRef = useRef({});
-          busHandlersRef.current = { sendTextToAI, insertIntoEditor: handleSendBrowserTextToEditor, openRoomView };
+          // While Export Studio is open the editor is hidden behind it, so browser text lands in the document.
+          const insertBrowserText = (text) => {
+              if (activeRoomRef.current && activeRoomRef.current.id === 'export-studio' && appBus.listenerCount(BUS_EVENTS.ADD_EXPORT_NOTE) > 0) {
+                  appBus.emit(BUS_EVENTS.ADD_EXPORT_NOTE, { text });
+                  return;
+              }
+              handleSendBrowserTextToEditor(text);
+          };
+          busHandlersRef.current = { sendTextToAI, insertIntoEditor: insertBrowserText, openRoomView };
           useEffect(() => {
               const offs = [
                   appBus.on(BUS_EVENTS.OPEN_ROOM, ({ id, params }) => busHandlersRef.current.openRoomView(id, params)),
                   appBus.on(BUS_EVENTS.CLOSE_ROOM, () => setActiveRoom(null)),
                   appBus.on(BUS_EVENTS.SEND_TO_BROWSER, (payload) => busHandlersRef.current.sendTextToAI(payload)),
-                  appBus.on(BUS_EVENTS.INSERT_INTO_EDITOR, ({ text }) => busHandlersRef.current.insertIntoEditor(text))
+                  appBus.on(BUS_EVENTS.INSERT_INTO_EDITOR, ({ text }) => handleSendBrowserTextToEditorRef.current(text))
               ];
               return () => offs.forEach(off => off());
           }, []);
@@ -6251,6 +6261,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                <RoomHost
                    room={activeRoom}
                    onClose={() => setActiveRoom(null)}
+                   rightInset={browserPanelOpen && browserPanelMode !== 'full' ? `${Math.round((browserPanelMode === 'half' ? 0.5 : browserPanelWidthRatio) * 100)}%` : 0}
                    context={{
                        projects,
                        activeProjectId,
@@ -6299,7 +6310,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                getPromptText={getStudioBrowserPromptText}
                                panelMode={browserPanelMode}
                                onPanelModeChange={handleBrowserPanelModeChange}
-                               onSendToEditor={handleSendBrowserTextToEditor}
+                               onSendToEditor={(text) => busHandlersRef.current.insertIntoEditor(text)}
                                suspended={browserViewSuspended}
                                onToast={(msg, type) => addToast(msg, type)}
                                onClose={closeStudioBrowser}
@@ -7426,6 +7437,13 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="AlignLeft" label="Select All" action={() => selectAll(target)} />
                                <Divider />
                                <AiSendItems getText={() => textForAI(target)} submenuKey="text-ai" />
+                               {window.electronAPI && window.electronAPI.browser && window.electronAPI.browser.readLastReply && (
+                                   <MenuItem icon="Download" label="Insert last AI reply here" disabled={target.readOnly} action={async () => {
+                                       const result = await window.electronAPI.browser.readLastReply({});
+                                       if (result && result.success && result.text) { insertText(target, result.text); addToast('Inserted the last AI reply ✓', 'success'); }
+                                       else addToast((result && result.error) || 'No AI reply found yet', 'warning');
+                                   }} />
+                               )}
                                {!activeRoom && (
                                    <MenuItem icon="Edit2" label="Send to Editor" disabled={!textForAI(target)} action={() => handleSendBrowserTextToEditor(textForAI(target))} />
                                )}
