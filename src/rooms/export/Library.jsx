@@ -1,6 +1,6 @@
-import { BRAND } from '../../data/brand';
 import React, { useMemo, useState } from 'react';
 import { Icon } from '../../components/ui/Icon';
+import { BRAND } from '../../data/brand';
 import { PRESETS } from './model';
 import { ADAPTERS } from './adapters';
 
