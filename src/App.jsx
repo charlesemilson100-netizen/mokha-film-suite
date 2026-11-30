@@ -30,6 +30,7 @@ import { buildFightPrompt, buildFightScene, draftFromEditorShot, fighterNames } 
 import { LocalAIEngine, generateChainDeltaPrompt, generatePromptText, magicEnhanceSubject, shotifyPrompt } from './engine/prompt';
 import { checkStorageQuota } from './engine/storage';
 import { projectStore } from './core/projectStore';
+import { ensureShotIds } from './core/ids';
 import { RoomHost } from './core/RoomHost';
 import { getRooms } from './core/rooms';
 import { appBus, BUS_EVENTS } from './core/appBus';
@@ -233,7 +234,7 @@ export default function App() {
           useEffect(() => { localStorage.setItem('mokha_browser_panel_width', String(browserPanelWidthRatio)); }, [browserPanelWidthRatio]);
           const [projects, setProjects] = useState(() => {
               const stored = projectStore.getAll('projects');
-              if (Array.isArray(stored) && stored.length > 0) return stored;
+              if (Array.isArray(stored) && stored.length > 0) return ensureShotIds(stored);
               return [{ id: 'default_proj', name: 'My First Project', description: 'A cinematic sequence.', tags: [], defaultParams: {}, scenes: [{ id: Date.now(), name: `Scene 1 - ${getRandomWord()}`, shots: [] }] }];
           });
           
@@ -495,6 +496,8 @@ export default function App() {
           };
 
           useEffect(() => {
+              const normalized = ensureShotIds(projects);
+              if (normalized !== projects) { setProjects(normalized); return; }
               clearTimeout(_saveTimer.current.__projects);
               _saveTimer.current.__projects = setTimeout(() => projectStore.replaceAll('projects', projects, { origin: 'app' }), 600);
               triggerSave();
@@ -1274,7 +1277,7 @@ export default function App() {
             Object.keys(projectDefaults).concat(Object.keys(strictDefaults)).forEach(key => { if (!mergedSelections[key]) mergedSelections[key] = strictDefaults[key] || projectDefaults[key] || ""; });
 
             const shotData = { subject, negativePrompt, selections: mergedSelections, sfx, bgm, dialogues: [...dialogues], mode: promptMode, status: 'Planning', tags: shotTags.split(',').map(t=>t.trim()).filter(Boolean), referenceImages: [...referenceImages], customPromptOverride: fightDraft ? buildFightPrompt(fightDraft) : null };
-            if (editingIndex >= 0) { shotData.status = shots[editingIndex].status || 'Planning'; updateActiveShots(prev => { const newShots = [...prev]; newShots[editingIndex] = shotData; return newShots; }); setEditingIndex(-1); } 
+            if (editingIndex >= 0) { shotData.status = shots[editingIndex].status || 'Planning'; if (shots[editingIndex].uid) shotData.uid = shots[editingIndex].uid; updateActiveShots(prev => { const newShots = [...prev]; newShots[editingIndex] = shotData; return newShots; }); setEditingIndex(-1); } 
             else { updateActiveShots(prev => [...prev, shotData]); addPromptToHistory(prompt, { mode: promptMode, platform: videoPlatform }); }
             clearForm();
           };
