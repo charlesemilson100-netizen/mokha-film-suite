@@ -20,6 +20,8 @@ import { Icon } from './Icon';
                 { icon: '🌐', label: 'Open Studio Browser', action: () => onCommand('browser'), group: 'Navigate' },
                 { icon: '📚', label: 'Open Prompt Library', action: () => onCommand('library'), group: 'Navigate' },
                 { icon: '📖', label: 'Open Story Engine', action: () => onCommand('story'), group: 'Navigate' },
+                { icon: '🖨', label: 'Open Export Studio (PDF / Word)', action: () => onCommand('room', 'export-studio'), group: 'Rooms' },
+                { icon: '🎞', label: 'Open Cinema Room', action: () => onCommand('room', 'cinema-room'), group: 'Rooms' },
                 { icon: '➕', label: 'New Project', action: () => onCommand('newProject'), group: 'Create' },
                 { icon: '🎬', label: 'New Scene', action: () => onCommand('newScene'), group: 'Create' },
                 { icon: '🎥', label: 'Add Shot', action: () => onCommand('addShot'), group: 'Create' },

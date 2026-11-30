@@ -30,6 +30,13 @@ import { buildFightPrompt, buildFightScene, draftFromEditorShot, fighterNames } 
 import { LocalAIEngine, generateChainDeltaPrompt, generatePromptText, magicEnhanceSubject, shotifyPrompt } from './engine/prompt';
 import { checkStorageQuota } from './engine/storage';
 import { projectStore } from './core/projectStore';
+import { RoomHost } from './core/RoomHost';
+import { getRooms } from './core/rooms';
+import { appBus, BUS_EVENTS } from './core/appBus';
+import { saveFile, safeFileName, FILE_FILTERS } from './core/fileService';
+import { captureTextTarget, deleteSelection, insertText, selectAll, textForAI } from './core/textTarget';
+import { AI_TARGETS, applyTemplate, getAiTarget, loadAiTemplates, loadPreferredTarget, saveAiTemplates, savePreferredTarget } from './core/aiBridge';
+import { AiTemplatesModal } from './components/browser/AiTemplatesModal';
 
 export default function App() {
           const addToast = useToast();
@@ -212,6 +219,8 @@ export default function App() {
           useEffect(() => { localStorage.setItem('mokha_workspace', workspace); }, [workspace]);
 
           const [currentView, setCurrentView] = useState('dashboard');
+          const [activeRoom, setActiveRoom] = useState(null); // { id, params }
+          const openRoomView = (id, params = {}) => setActiveRoom({ id, params, nonce: Date.now() });
           const [studioBrowserSeed, setStudioBrowserSeed] = useState(null); // { url, promptText, nonce }
           const [browserPanelOpen, setBrowserPanelOpen] = useState(false);
           const [browserPanelMode, setBrowserPanelMode] = useState(() => localStorage.getItem('mokha_browser_panel_mode') || 'half');
@@ -350,6 +359,7 @@ export default function App() {
           const selectedShotIndexRef = React.useRef(null);
 
           // ── Director Intelligence Suite: Global Keyboard Shortcuts ──────
+          const exportJsonRef = React.useRef(null);
           React.useEffect(() => {
               const handler = (e) => {
                   const tag = document.activeElement?.tagName?.toLowerCase();
@@ -362,7 +372,7 @@ export default function App() {
                   if (isMod && !e.shiftKey && key === 'd') { e.preventDefault(); window.dispatchEvent(new CustomEvent('mokha:openDirectorBrain')); return; }
                   if (isMod && !e.shiftKey && key === 'z') { e.preventDefault(); handleUndo && handleUndo(); return; }
                   if (isMod && e.shiftKey && key === 'z') { e.preventDefault(); handleRedo && handleRedo(); return; }
-                  if (isMod && !e.shiftKey && key === 'e') { e.preventDefault(); handleExportJSON && handleExportJSON(); return; }
+                  if (isMod && !e.shiftKey && key === 'e') { e.preventDefault(); if (exportJsonRef.current) exportJsonRef.current(); return; }
 
                   // Single-key shortcuts — suppressed when input focused
                   if (isInput) return;
@@ -1527,8 +1537,14 @@ export default function App() {
           const handleShotContextMenu = (e, i) => openCtxMenu(e, 'shot', { shotIndex: i });
 
           useEffect(() => {
-              // Block ALL browser native right-click globally
-              const blockCtx = (e) => { e.preventDefault(); };
+              // Native right-click is replaced app-wide; plain text fields get the generic text menu
+              const blockCtx = (e) => {
+                  e.preventDefault();
+                  const target = captureTextTarget(e.target);
+                  if (!target) return;
+                  setCtxMenu({ x: e.clientX, y: e.clientY, type: 'text-field', data: { target } });
+                  setCtxSubmenu(null);
+              };
               document.addEventListener('contextmenu', blockCtx);
               const close = () => closeCtxMenu();
               window.addEventListener('click', close);
@@ -2429,6 +2445,84 @@ export default function App() {
                   addToast(text ? 'Prompt copied — open the site field and click Paste Prompt' : 'Studio Browser opened', 'success');
               });
           };
+          // ── Browser Bridge: send text from any editor straight into an AI chat ──
+          const [aiTemplates, setAiTemplates] = useState(() => loadAiTemplates());
+          const [preferredAiTarget, setPreferredAiTarget] = useState(() => loadPreferredTarget());
+          const [showAiTemplatesModal, setShowAiTemplatesModal] = useState(false);
+          const sendTextToAI = async ({ target, text, autoSend = true, templateId = null } = {}) => {
+              const site = getAiTarget(target || preferredAiTarget);
+              const template = templateId ? aiTemplates.find(t => t.id === templateId) : null;
+              const body = applyTemplate(template, text);
+              if (!body) { addToast('Nothing to send — type or select some text first', 'warning'); return { success: false }; }
+              setPreferredAiTarget(site.id);
+              savePreferredTarget(site.id);
+              const bridge = window.electronAPI && window.electronAPI.browser;
+              if (!bridge || !bridge.sendToAI) {
+                  fallbackCopy(body, () => addToast(`Copied — paste it into ${site.label} (auto-send needs the desktop app)`, 'info'));
+                  openInAppBrowser(site.url, { promptText: body });
+                  return { success: false, copied: true };
+              }
+              openInAppBrowser(site.url, { promptText: body });
+              addToast(`${autoSend ? 'Sending' : 'Pasting'} to ${site.label}…`, 'info', 2500);
+              try {
+                  const result = await bridge.sendToAI({ site: site.id, text: body, autoSend });
+                  if (result && result.success) {
+                      addToast(result.sent ? `Sent to ${site.label} ✓` : `Pasted into ${site.label} ✓ — press Enter to send`, 'success');
+                  } else if (result && result.fallback === 'clipboard') {
+                      addToast(`${site.label} input not found — text is on your clipboard, click the chat box and press Ctrl+V`, 'warning', 6000);
+                  } else {
+                      addToast(`Could not reach ${site.label}: ${(result && result.error) || 'unknown error'}`, 'error', 6000);
+                  }
+                  return result;
+              } catch (err) {
+                  addToast(`Could not reach ${site.label}: ${err.message}`, 'error', 6000);
+                  return { success: false, error: err.message };
+              }
+          };
+
+          const handleExportJSON = async () => {
+              const payload = { version: '2.0', exportedAt: new Date().toISOString(), project: activeProject, globalCharacters, globalLocations, globalVoiceStyles };
+              try {
+                  const result = await saveFile({
+                      data: JSON.stringify(payload, null, 2),
+                      fileName: `${safeFileName(activeProject.name, 'project')}.json`,
+                      mime: 'application/json',
+                      filters: FILE_FILTERS.json
+                  });
+                  if (result.success) addToast(`Exported ${activeProject.name} as JSON ✓`, 'success');
+              } catch (err) {
+                  addToast(`JSON export failed: ${err.message}`, 'error');
+              }
+          };
+          exportJsonRef.current = handleExportJSON;
+
+          // Bus listeners read handlers through a ref so they always see current state.
+          const busHandlersRef = useRef({});
+          busHandlersRef.current = { sendTextToAI, insertIntoEditor: handleSendBrowserTextToEditor, openRoomView };
+          useEffect(() => {
+              const offs = [
+                  appBus.on(BUS_EVENTS.OPEN_ROOM, ({ id, params }) => busHandlersRef.current.openRoomView(id, params)),
+                  appBus.on(BUS_EVENTS.CLOSE_ROOM, () => setActiveRoom(null)),
+                  appBus.on(BUS_EVENTS.SEND_TO_BROWSER, (payload) => busHandlersRef.current.sendTextToAI(payload)),
+                  appBus.on(BUS_EVENTS.INSERT_INTO_EDITOR, ({ text }) => busHandlersRef.current.insertIntoEditor(text))
+              ];
+              return () => offs.forEach(off => off());
+          }, []);
+
+          // Right-click actions chosen inside the Studio Browser page.
+          useEffect(() => {
+              const bridge = window.electronAPI && window.electronAPI.browser;
+              if (!bridge || !bridge.onToApp) return undefined;
+              return bridge.onToApp(({ action, text }) => {
+                  if (action === 'insert-editor') busHandlersRef.current.insertIntoEditor(text);
+                  else if (action === 'export-note') {
+                      if (appBus.listenerCount(BUS_EVENTS.ADD_EXPORT_NOTE) > 0) appBus.emit(BUS_EVENTS.ADD_EXPORT_NOTE, { text });
+                      else busHandlersRef.current.openRoomView('export-studio', { pendingNote: text });
+                      addToast('Added to Export Studio as a note ✓', 'success');
+                  } else if (action === 'toast') addToast(text, 'info');
+              });
+          }, []);
+
           useEffect(() => {
               if (!window.electronAPI || !window.electronAPI.browser) return undefined;
               const unsubs = [];
@@ -2649,6 +2743,17 @@ export default function App() {
                               <Icon name="Globe" size={20} className={browserPanelOpen ? "text-white" : "shrink-0 text-cyan-500"} />
                               {isSidebarOpen && <span className="font-bold">Studio Browser</span>}
                           </button>
+                      </div>
+
+                      <div className="flex flex-col space-y-2">
+                          {isSidebarOpen && <span className="text-[10px] font-bold text-textMuted-light dark:text-textMuted-dark uppercase tracking-wider px-2 mb-1">Rooms</span>}
+                          {getRooms().map(room => (
+                              <button key={room.id} data-room-button={room.id} onClick={() => openRoomView(room.id, { projectId: activeProjectId })} className={`flex items-center space-x-3 p-2.5 rounded-xl transition-all ${activeRoom && activeRoom.id === room.id ? 'bg-primary text-white shadow-md' : 'text-textMuted-light dark:text-textMuted-dark hover:bg-input-light dark:hover:bg-border-dark hover:text-textMain-light dark:hover:text-textMain-dark'}`} title={room.description}>
+                                  <Icon name={room.icon} size={20} className={activeRoom && activeRoom.id === room.id ? 'text-white' : `shrink-0 ${room.accent}`} />
+                                  {isSidebarOpen && <span className="font-bold flex-1 text-left">{room.label}</span>}
+                                  {isSidebarOpen && room.status === 'preview' && <span className="text-[8px] px-1.5 py-0.5 rounded-full font-black bg-rose-500/15 text-rose-400 uppercase">Soon</span>}
+                              </button>
+                          ))}
                       </div>
 
                       <div className="flex flex-col space-y-2">
@@ -6116,7 +6221,8 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        else if (cmd === 'switchProject') { setActiveProjectId(arg); setCurrentView('editor'); }
                        else if (cmd === 'switchScene') setActiveSceneId(arg);
                        else if (cmd === 'exportPDF') handleExportPDF && handleExportPDF();
-                       else if (cmd === 'exportJSON') handleExportJSON && handleExportJSON();
+                       else if (cmd === 'exportJSON') handleExportJSON();
+                       else if (cmd === 'room') openRoomView(arg, { projectId: activeProjectId });
                        else if (cmd === 'copyScript') { const s = generateMovieScript && generateMovieScript(); if(s) navigator.clipboard.writeText(s); }
                        else if (cmd === 'directorBrain') { window.dispatchEvent(new CustomEvent('mokha:openDirectorBrain')); }
                        else if (cmd === 'runCritique') { runFullCritique && runFullCritique(); }
@@ -6125,6 +6231,33 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        else if (cmd === 'fastBrain') { handleBrainModeChange('fast'); }
                    }}
                />
+
+               {/* Independent rooms (Export Studio, Cinema Room, ...) */}
+               <RoomHost
+                   room={activeRoom}
+                   onClose={() => setActiveRoom(null)}
+                   context={{
+                       projects,
+                       activeProjectId,
+                       activeSceneId,
+                       addToast,
+                       compileShotPrompt: getFinalPromptText,
+                       globalCharacters,
+                       sendTextToAI,
+                       aiTargets: AI_TARGETS,
+                       openStudioBrowser,
+                       videoSettings,
+                       generateVideo: handleVideoPreview
+                   }}
+               />
+
+               {showAiTemplatesModal && (
+                   <AiTemplatesModal
+                       templates={aiTemplates}
+                       onClose={() => setShowAiTemplatesModal(false)}
+                       onSave={(next) => { setAiTemplates(next); saveAiTemplates(next); setShowAiTemplatesModal(false); addToast('AI templates saved ✓', 'success'); }}
+                   />
+               )}
 
                {/* In-app Studio Browser dockable panel */}
                {browserPanelOpen && (
@@ -6649,6 +6782,30 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        </div>
                    );
 
+                   const SubButton = ({ icon, label, onClick, iconClass = 'text-textMuted-light dark:text-textMuted-dark' }) => (
+                       <button role="menuitem" onClick={() => { onClick(); closeCtxMenu(); }}
+                           className="w-full flex items-center gap-2 px-3 py-2 text-xs text-textMain-light dark:text-textMain-dark hover:bg-input-light dark:hover:bg-input-dark transition-colors text-left">
+                           <Icon name={icon} size={11} className={`${iconClass} shrink-0`} /><span className="truncate">{label}</span>
+                       </button>
+                   );
+                   const AiSendItems = ({ getText, submenuKey }) => (
+                       <>
+                           {AI_TARGETS.map(target => (
+                               <MenuItem key={target.id} icon="Send" label={`Send to ${target.label}`} badge={target.id === preferredAiTarget ? 'AI' : undefined}
+                                   action={() => sendTextToAI({ target: target.id, text: getText() })} />
+                           ))}
+                           <SubMenuWrapper submenuKey={submenuKey} trigger={<MenuItem icon="Sparkles" label="Send with Template" hasArrow action={() => {}} />}>
+                               <MenuHeader text={`To ${getAiTarget(preferredAiTarget).label}`} />
+                               {aiTemplates.map(tpl => (
+                                   <SubButton key={tpl.id} icon="Wand2" iconClass="text-primary" label={tpl.label} onClick={() => sendTextToAI({ text: getText(), templateId: tpl.id })} />
+                               ))}
+                               <div className="my-1 border-t border-border-light dark:border-border-dark" />
+                               <SubButton icon="Clipboard" label="Paste only (don't send)" onClick={() => sendTextToAI({ text: getText(), autoSend: false })} />
+                               <SubButton icon="Settings" label="Edit templates…" onClick={() => setShowAiTemplatesModal(true)} />
+                           </SubMenuWrapper>
+                       </>
+                   );
+
                    const menuWidth = 220;
                    const menuLeft = Math.min(ctxMenu.x, window.innerWidth - menuWidth - 8);
                    const menuTop = Math.min(ctxMenu.y, window.innerHeight - 400);
@@ -6752,6 +6909,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Lock" label={s.locked ? 'Unlock Shot' : 'Lock Shot'} action={() => toggleShotLock(i)} />
                                <MenuItem icon="Clipboard" label="Copy Prompt" action={() => { fallbackCopy(getFinalPromptText(s), () => addToast('Prompt copied ✓', 'success')); }} />
                                <MenuItem icon="Globe" label="Copy & Open Browser" action={() => { const text = getFinalPromptText(s); fallbackCopy(text, () => { openStudioBrowser(STUDIO_BROWSER_SITES[0].url, text); addToast('Prompt copied — paste in Studio Browser', 'success'); }); }} />
+                               <AiSendItems getText={() => getFinalPromptText(s)} submenuKey="shot-ai" />
                                <MenuItem icon="MessageSquare" label="Send to MOKHA Agent" action={() => { window.dispatchEvent(new CustomEvent('mokha:sendToAgent', { detail: { text: `Shot ${i+1}: ${getFinalPromptText(s)}`, label: 'shot prompt' } })); closeCtxMenu(); addToast('Sent to MOKHA Agent ✓', 'success'); }} />
                                <MenuItem icon="Zap" label="Copy Shotified Prompt" action={() => { const compressed = shotifyPrompt(s.subject, s.selections, s.sfx, s.bgm, s.dialogues, s.mode || 'video', videoPlatform, s.negativePrompt); fallbackCopy(compressed, () => addToast(`Shotified prompt copied (${videoPlatform}) ✓`, 'success')); }} />
                                <MenuItem icon="Copy" label="Copy Shot" action={() => { copiedShotRef.current = JSON.parse(JSON.stringify(s)); addToast('Shot copied ✓', 'success'); }} />
@@ -6773,6 +6931,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                </div>
                                <MenuItem icon="Edit" label="Rename Scene" action={() => { const n = window.prompt('Rename scene:', sc.name); if (n && n.trim()) renameScene(data.sceneId, n.trim()); }} />
                                <MenuItem icon="Copy" label="Duplicate Scene" action={() => duplicateScene(data.sceneId)} />
+                               <MenuItem icon="Plus" label="Add Scene Before" action={() => { const newScene = { id: Date.now(), name: `Scene ${scIdx + 1}`, shots: [] }; updateActiveProjectScenes(prev => { const next = [...prev]; next.splice(scIdx, 0, newScene); return next; }); setActiveSceneId(newScene.id); }} />
                                <MenuItem icon="Plus" label="Add Scene After" action={() => addSceneAfter(data.sceneId)} />
                                <Divider />
                                <MenuItem icon="ArrowLeft" label="Move Scene Left" action={() => moveSceneLeft(data.sceneId)} disabled={scIdx === 0} />
@@ -6835,6 +6994,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Copy" label="Duplicate Shot" action={() => handleDuplicateShot(i)} />
                                <MenuItem icon="Clipboard" label="Copy Prompt" action={() => fallbackCopy(getFinalPromptText(s), () => addToast('Prompt copied ✓', 'success'))} />
                                <MenuItem icon="Globe" label="Copy & Open Browser" action={() => { const text = getFinalPromptText(s); fallbackCopy(text, () => { openStudioBrowser(STUDIO_BROWSER_SITES[0].url, text); addToast('Prompt copied — paste in Studio Browser', 'success'); }); }} />
+                               <AiSendItems getText={() => getFinalPromptText(s)} submenuKey="filmstrip-ai" />
                                <MenuItem icon="Zap" label="Copy Shotified Prompt" action={() => { const c = shotifyPrompt(s.subject, s.selections, s.sfx, s.bgm, s.dialogues, s.mode || 'video', videoPlatform, s.negativePrompt); fallbackCopy(c, () => addToast('Shotified prompt copied ✓', 'success')); }} />
                                <Divider />
                                <SubMenuWrapper submenuKey="fs-status" trigger={<MenuItem icon="Activity" label="Set Status" hasArrow action={() => {}} />}>
@@ -6977,7 +7137,9 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Clipboard" label="Copy Selected Text" action={() => fallbackCopy(selectedText, () => addToast('Selection copied ✓', 'success'))} disabled={!selectedText} />
                                <MenuItem icon="Zap" label="Copy as Shotified" action={() => { const t = shots.map((sh,i)=>`Shot ${i+1}: ${shotifyPrompt(sh.subject,sh.selections,sh.sfx,sh.bgm,sh.dialogues,sh.mode||'video',videoPlatform,sh.negativePrompt)}`).join('\n\n'); fallbackCopy(t, () => addToast('Shotified script copied ✓', 'success')); }} />
                                <Divider />
-                               <MenuItem icon="FileText" label="Export as PDF" action={() => setShowExportModal(true)} />
+                               <MenuItem icon="FileText" label="Open in Export Studio" action={() => openRoomView('export-studio', { projectId: activeProjectId, source: 'shots' })} />
+                               <MenuItem icon="FileText" label="Quick Storyboard PDF" action={() => setShowExportModal(true)} />
+                               <AiSendItems getText={() => selectedText || fullScript} submenuKey="output-ai" />
                                <MenuItem icon="MessageSquare" label="Send to MOKHA Agent" action={() => { window.dispatchEvent(new CustomEvent('mokha:sendToAgent', { detail: { text: fullScript.substring(0, 800), label: 'scene script' } })); closeCtxMenu(); addToast('Sent to MOKHA Agent ✓', 'success'); }} />
                                <Divider />
                                <SubMenuWrapper submenuKey="output-director" trigger={<MenuItem icon="Clapperboard" label="Regenerate with Director Style" hasArrow action={() => {}} />}>
@@ -7155,6 +7317,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                </div>
                                <MenuItem icon="Copy" label="Copy Text" action={() => copyDialogueText(index)} />
                                <MenuItem icon="Copy" label="Copy Full" action={() => copyFullDialogue(index)} />
+                               <AiSendItems getText={() => `${d.character ? `${d.character}: ` : ''}${d.text || ''}`} submenuKey="dialogue-ai" />
                                <MenuItem icon="Duplicate" label="Duplicate" action={() => duplicateDialogue(index)} />
                                <MenuItem icon="Edit" label="Edit" action={() => {}} />
                                <MenuItem icon="ArrowUp" label="Move Up" action={() => moveDialogueUp(index)} disabled={index === 0} />
@@ -7214,27 +7377,6 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Trash2" label="Delete from Dialogues" action={() => deleteCharacterFromDialogues(characterName)} danger />
                            </>
                        );
-                   } else if (type === 'scene') {
-                       const { sceneId } = data;
-                       const scene = scenes.find(s => s.id === sceneId);
-                       if (!scene) return null;
-                       const sceneIndex = scenes.findIndex(s => s.id === sceneId);
-                       menuContent = (
-                           <>
-                               <div className="px-3 py-1.5 border-b border-border-light dark:border-border-dark mb-1">
-                                   <span className="text-[9px] font-black uppercase tracking-widest text-textMuted-light dark:text-textMuted-dark">Scene</span>
-                               </div>
-                               <MenuItem icon="Copy" label="Copy Name" action={() => { navigator.clipboard.writeText(scene.name); addToast('✓ Scene name copied', 'success'); closeCtxMenu(); }} />
-                               <MenuItem icon="Duplicate" label="Duplicate" action={() => { duplicateScene(sceneId); closeCtxMenu(); }} />
-                               <MenuItem icon="Plus" label="Add Before" action={() => { const newScene = { id: Date.now(), name: `Scene ${sceneIndex + 1}`, shots: [] }; updateActiveProjectScenes(prev => { const newScenes = [...prev]; newScenes.splice(sceneIndex, 0, newScene); return newScenes; }); setActiveSceneId(newScene.id); addToast('✓ Scene added before', 'success'); closeCtxMenu(); }} />
-                               <MenuItem icon="Plus" label="Add After" action={() => { addSceneAfter(sceneId); closeCtxMenu(); }} />
-                               <MenuItem icon="ArrowUp" label="Move Up" action={() => { if (sceneIndex > 0) { updateActiveProjectScenes(prev => { const newScenes = [...prev]; [newScenes[sceneIndex - 1], newScenes[sceneIndex]] = [newScenes[sceneIndex], newScenes[sceneIndex - 1]]; return newScenes; }); addToast('✓ Scene moved up', 'success'); } closeCtxMenu(); }} disabled={sceneIndex === 0} />
-                               <MenuItem icon="ArrowDown" label="Move Down" action={() => { if (sceneIndex < scenes.length - 1) { updateActiveProjectScenes(prev => { const newScenes = [...prev]; [newScenes[sceneIndex], newScenes[sceneIndex + 1]] = [newScenes[sceneIndex + 1], newScenes[sceneIndex]]; return newScenes; }); addToast('✓ Scene moved down', 'success'); } closeCtxMenu(); }} disabled={sceneIndex === scenes.length - 1} />
-                               <MenuItem icon="Edit" label="Rename" action={() => { const newName = prompt('Enter new scene name:', scene.name); if (newName) { renameScene(sceneId, newName); addToast('✓ Scene renamed', 'success'); } closeCtxMenu(); }} />
-                               <Divider />
-                               <MenuItem icon="Trash2" label="Delete" action={() => { deleteScene(sceneId); closeCtxMenu(); }} danger disabled={scenes.length <= 1} />
-                           </>
-                       );
                    } else if (type === 'action') {
                        const { actionText } = data;
                        menuContent = (
@@ -7246,7 +7388,31 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Wand2" label="Enhance" action={() => { const enhanced = `${actionText}, cinematic, highly detailed, dramatic lighting`; setSubject(enhanced); addToast('✓ Action enhanced', 'success'); closeCtxMenu(); }} />
                                <MenuItem icon="Sparkles" label="Make Cinematic" action={() => { const cinematic = `${actionText} — shot with dramatic lighting, volumetric rays, 8k resolution`; setSubject(cinematic); addToast('✓ Made cinematic', 'success'); closeCtxMenu(); }} />
                                <Divider />
+                               <AiSendItems getText={() => { const ta = textareaRef.current; const sel = ta ? ta.value.slice(ta.selectionStart, ta.selectionEnd) : ''; return sel.trim() || actionText; }} submenuKey="action-ai" />
+                               <Divider />
                                <MenuItem icon="Trash2" label="Clear" action={() => { setSubject(''); addToast('✓ Action cleared', 'success'); closeCtxMenu(); }} danger />
+                           </>
+                       );
+                   } else if (type === 'text-field') {
+                       const { target } = data;
+                       const hasSelection = !!target.selectedText;
+                       menuContent = (
+                           <>
+                               <div className="px-3 py-1.5 border-b border-border-light dark:border-border-dark mb-1">
+                                   <span className="text-[9px] font-black uppercase tracking-widest text-textMuted-light dark:text-textMuted-dark">{hasSelection ? `Selection · ${target.selectedText.trim().split(/\s+/).filter(Boolean).length} words` : 'Text'}</span>
+                               </div>
+                               <MenuItem icon="Copy" label="Cut" disabled={!hasSelection || target.readOnly} action={() => fallbackCopy(target.selectedText, () => deleteSelection(target))} />
+                               <MenuItem icon="Copy" label="Copy" disabled={!hasSelection} action={() => fallbackCopy(target.selectedText, () => addToast('Copied ✓', 'success', 1500))} />
+                               <MenuItem icon="Clipboard" label="Paste" disabled={target.readOnly} action={async () => {
+                                   try { const clip = await navigator.clipboard.readText(); insertText(target, clip); }
+                                   catch (err) { addToast('Clipboard blocked — use Ctrl+V', 'warning'); }
+                               }} />
+                               <MenuItem icon="AlignLeft" label="Select All" action={() => selectAll(target)} />
+                               <Divider />
+                               <AiSendItems getText={() => textForAI(target)} submenuKey="text-ai" />
+                               {!activeRoom && (
+                                   <MenuItem icon="Edit2" label="Send to Editor" disabled={!textForAI(target)} action={() => handleSendBrowserTextToEditor(textForAI(target))} />
+                               )}
                            </>
                        );
                    }
