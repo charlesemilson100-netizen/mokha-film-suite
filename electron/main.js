@@ -1,8 +1,20 @@
-const { app, BrowserWindow, BrowserView, Menu, ipcMain, clipboard, session } = require('electron');
+const { app, BrowserWindow, BrowserView, Menu, ipcMain, clipboard, session, protocol, net, dialog, shell } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const fs = require('fs');
+const { pathToFileURL } = require('url');
 const isDev = require('electron-is-dev');
+const { createStore, registerStoreIpc } = require('./store');
+const { registerFileIpc } = require('./files');
+
+const ASSET_SCHEME = 'mokha-asset';
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: ASSET_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
+  }
+]);
+let projectStore = null;
 
 let mainWindow;
 let splashWindow;
@@ -285,7 +297,31 @@ function createWindow() {
   });
 }
 
+function initProjectStore() {
+  projectStore = createStore(path.join(app.getPath('userData'), 'library'));
+  registerStoreIpc(ipcMain, projectStore);
+  // Asset URLs look like mokha-asset://asset/<sha1>.<ext>
+  protocol.handle(ASSET_SCHEME, (request) => {
+    const url = new URL(request.url);
+    const assetId = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+    const file = projectStore.assetPath(assetId);
+    if (!file || !fs.existsSync(file)) {
+      return new Response('Not found', { status: 404 });
+    }
+    return net.fetch(pathToFileURL(file).toString());
+  });
+}
+
+registerFileIpc({
+  ipcMain,
+  dialog,
+  BrowserWindow,
+  shell,
+  getMainWindow: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined)
+});
+
 app.on('ready', () => {
+  initProjectStore();
   // Warm the persisted session so logins survive relaunches
   session.fromPartition(STUDIO_PARTITION);
 
@@ -382,22 +418,6 @@ function createMenu() {
 }
 
 app.on('ready', createMenu);
-
-ipcMain.handle('save-file', async () => {
-  try {
-    return { success: true };
-  } catch (error) {
-    return { success: false, error: error.message };
-  }
-});
-
-ipcMain.handle('load-file', async () => {
-  try {
-    return { success: true };
-  } catch (error) {
-    return { success: false, error: error.message };
-  }
-});
 
 ipcMain.handle('get-app-version', async () => app.getVersion());
 

@@ -7,7 +7,6 @@ import { useToast } from '../ui/ToastProvider';
 import { FastBrain } from '../../engine/directorBrain';
 import { escapeHtml } from '../../engine/format';
 import { ExportEngine, LocalStorageManager, PromptConverter, WritingModeManager } from '../../engine/script';
-import { LocalStorage_Manager } from '../../engine/storage';
 
 // ── Pro Script Builder Component ────────────────────────────────────────────────
 
@@ -888,82 +887,39 @@ import { LocalStorage_Manager } from '../../engine/storage';
             };
 
             const handleDeleteProject = async (projectId) => {
-                // Check if it's a Pro Builder project (proj_*) or Pro Library project (project-*)
-                if (projectId.startsWith('proj_')) {
-                    // Pro Builder project - delete from local state
-                    const project = projects.find(p => p.id === projectId);
-                    if (!project) return;
-                    
-                    const confirmed = await appConfirm(
-                        `Delete '${project.name}'? All scenes and shots will be lost.`,
-                        { confirmLabel: 'Delete Project' }
-                    );
-                    
-                    if (confirmed) {
-                        setProjects(prev => prev.filter(p => p.id !== projectId));
-                        if (activeProjectId === projectId) {
-                            setActiveProjectId(projects.find(p => p.id !== projectId)?.id || null);
-                        }
-                        setSaveMessage('✓ Project deleted successfully');
-                        setTimeout(() => setSaveMessage(''), 3000);
-                    }
+                const project = LocalStorageManager.loadProject(projectId);
+                if (!project) return;
+
+                const confirmed = await confirm(
+                    `Delete '${project.title}'? This cannot be undone.`,
+                    { confirmLabel: 'Delete Project' }
+                );
+                if (!confirmed) return;
+
+                const result = LocalStorageManager.deleteProject(projectId);
+                if (result.success) {
+                    if (currentProject && currentProject.id === projectId) setCurrentProject(null);
+                    setShowProjectLibrary(false);
+                    setTimeout(() => setShowProjectLibrary(true), 100);
+                    setSaveMessage('✓ Project deleted successfully');
+                    setTimeout(() => setSaveMessage(''), 3000);
                 } else {
-                    // Pro Library project - use LocalStorage_Manager
-                    const project = LocalStorage_Manager.loadProjectById(projectId);
-                    if (!project) return;
-                    
-                    const confirmed = await appConfirm(
-                        `Delete '${project.title}'? This cannot be undone.`,
-                        { confirmLabel: 'Delete Project' }
-                    );
-                    
-                    if (confirmed) {
-                        try {
-                            const success = LocalStorage_Manager.deleteProject(projectId);
-                            if (success) {
-                                setShowProjectLibrary(false);
-                                setTimeout(() => setShowProjectLibrary(true), 100);
-                                setSaveMessage('✓ Project deleted successfully');
-                                setTimeout(() => setSaveMessage(''), 3000);
-                            }
-                        } catch (error) {
-                            console.error('Error deleting project:', error);
-                            setSaveMessage(`✗ Failed to delete project: ${error.message}`);
-                            setTimeout(() => setSaveMessage(''), 5000);
-                        }
-                    }
+                    setSaveMessage(`✗ Failed to delete project: ${result.error}`);
+                    setTimeout(() => setSaveMessage(''), 5000);
                 }
             };
 
             const handleDuplicateProject = (projectId) => {
-                // Check if it's a Pro Builder project (proj_*) or Pro Library project (project-*)
-                if (projectId.startsWith('proj_')) {
-                    // Pro Builder project - duplicate from local state
-                    const project = projects.find(p => p.id === projectId);
-                    if (!project) return;
-                    
-                    const copy = JSON.parse(JSON.stringify(project));
-                    copy.id = `proj_${Date.now()}`;
-                    copy.name = `${project.name} (Copy)`;
-                    
-                    setProjects(prev => [...prev, copy]);
-                    setSaveMessage(`✓ Project duplicated: ${copy.name}`);
+                try {
+                    const duplicatedProject = LocalStorageManager.duplicateProject(projectId);
+                    setShowProjectLibrary(false);
+                    setTimeout(() => setShowProjectLibrary(true), 100);
+                    setSaveMessage(`✓ Project duplicated: ${duplicatedProject.title}`);
                     setTimeout(() => setSaveMessage(''), 3000);
-                } else {
-                    // Pro Library project - use LocalStorage_Manager
-                    try {
-                        const duplicatedProject = LocalStorage_Manager.duplicateProject(projectId);
-                        
-                        setShowProjectLibrary(false);
-                        setTimeout(() => setShowProjectLibrary(true), 100);
-                        
-                        setSaveMessage(`✓ Project duplicated: ${duplicatedProject.title}`);
-                        setTimeout(() => setSaveMessage(''), 3000);
-                    } catch (error) {
-                        console.error('Error duplicating project:', error);
-                        setSaveMessage(`✗ Failed to duplicate project: ${error.message}`);
-                        setTimeout(() => setSaveMessage(''), 5000);
-                    }
+                } catch (error) {
+                    console.error('Error duplicating project:', error);
+                    setSaveMessage(`✗ Failed to duplicate project: ${error.message}`);
+                    setTimeout(() => setSaveMessage(''), 5000);
                 }
             };
 

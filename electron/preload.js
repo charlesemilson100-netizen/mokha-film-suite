@@ -1,8 +1,29 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
-  saveFile: (data) => ipcRenderer.invoke('save-file', data),
-  loadFile: (filePath) => ipcRenderer.invoke('load-file', filePath),
+  saveFile: (options) => ipcRenderer.invoke('save-file', options),
+  loadFile: (options) => ipcRenderer.invoke('load-file', options),
+  revealFile: (filePath) => ipcRenderer.invoke('file:reveal', filePath),
+  exportPdf: (options) => ipcRenderer.invoke('export:pdf', options),
+
+  store: {
+    isAvailable: true,
+    list: (collection) => ipcRenderer.invoke('store:list', collection),
+    read: (collection, id) => ipcRenderer.invoke('store:read', collection, id),
+    write: (collection, id, data) => ipcRenderer.invoke('store:write', collection, id, data),
+    remove: (collection, id) => ipcRenderer.invoke('store:delete', collection, id),
+    setOrder: (collection, ids) => ipcRenderer.invoke('store:set-order', collection, ids),
+    info: () => ipcRenderer.invoke('store:info'),
+    flushSync: (writes) => ipcRenderer.sendSync('store:flush-sync', writes)
+  },
+
+  assets: {
+    put: (bytes, mime) => ipcRenderer.invoke('asset:put', bytes, mime),
+    read: (assetId) => ipcRenderer.invoke('asset:read', assetId),
+    remove: (assetId) => ipcRenderer.invoke('asset:remove', assetId),
+    url: (assetId) => `mokha-asset://asset/${encodeURIComponent(assetId)}`
+  },
+
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
   getPlatform: () => process.platform,
   getArch: () => process.arch,

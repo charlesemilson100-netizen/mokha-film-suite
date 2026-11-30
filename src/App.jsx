@@ -29,6 +29,7 @@ import { StudioBrowser, STUDIO_BROWSER_SITES } from './components/browser/Studio
 import { buildFightPrompt, buildFightScene, draftFromEditorShot, fighterNames } from './engine/fightPrompt';
 import { LocalAIEngine, generateChainDeltaPrompt, generatePromptText, magicEnhanceSubject, shotifyPrompt } from './engine/prompt';
 import { checkStorageQuota } from './engine/storage';
+import { projectStore } from './core/projectStore';
 
 export default function App() {
           const addToast = useToast();
@@ -222,10 +223,8 @@ export default function App() {
           useEffect(() => { localStorage.setItem('mokha_browser_panel_mode', browserPanelMode); }, [browserPanelMode]);
           useEffect(() => { localStorage.setItem('mokha_browser_panel_width', String(browserPanelWidthRatio)); }, [browserPanelWidthRatio]);
           const [projects, setProjects] = useState(() => {
-              const saved = localStorage.getItem('mokha_projects');
-              let parsed = null;
-              if (saved) { try { parsed = JSON.parse(saved); } catch(e) {} }
-              if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+              const stored = projectStore.getAll('projects');
+              if (Array.isArray(stored) && stored.length > 0) return stored;
               return [{ id: 'default_proj', name: 'My First Project', description: 'A cinematic sequence.', tags: [], defaultParams: {}, scenes: [{ id: Date.now(), name: `Scene 1 - ${getRandomWord()}`, shots: [] }] }];
           });
           
@@ -485,7 +484,15 @@ export default function App() {
               }, delay);
           };
 
-          useEffect(() => { debouncedSave('mokha_projects', projects); triggerSave(); }, [projects]);
+          useEffect(() => {
+              clearTimeout(_saveTimer.current.__projects);
+              _saveTimer.current.__projects = setTimeout(() => projectStore.replaceAll('projects', projects, { origin: 'app' }), 600);
+              triggerSave();
+          }, [projects]);
+          useEffect(() => projectStore.subscribe('projects', (event) => {
+              if (event.origin === 'app') return;
+              setProjects(projectStore.getAll('projects').slice());
+          }), []);
           const [stories, setStories] = useState(() => { try { const s = localStorage.getItem('mokha_stories'); return s ? JSON.parse(s) : []; } catch(e) { return []; } });
           useEffect(() => { debouncedSave('mokha_stories', stories); }, [stories]);
           useEffect(() => { debouncedSave('mokha_mystyle_presets', myStylePresets); }, [myStylePresets]);
@@ -3017,7 +3024,9 @@ export default function App() {
               const handleBeforeUnload = () => {
                   try {
                       // Flush any pending debounced saves immediately
-                      localStorage.setItem('mokha_projects', JSON.stringify(projects));
+                      clearTimeout(_saveTimer.current.__projects);
+                      projectStore.replaceAll('projects', projects, { origin: 'app' });
+                      projectStore.flushSync();
                       localStorage.setItem('mokha_stories', JSON.stringify(stories));
                       localStorage.setItem('mokha_session_recovery', JSON.stringify({
                           activeProjectId,
@@ -3500,9 +3509,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                   <button onClick={() => {
                                       // Check if user has existing Pro Script Builder projects
                                       try {
-                                          const storageKey = 'mokha_story_projects';
-                                          const data = localStorage.getItem(storageKey);
-                                          const existingProjects = data ? JSON.parse(data) : [];
+                                          const existingProjects = projectStore.getAll('storyProjects');
                                           
                                           if (existingProjects && existingProjects.length > 0) {
                                               setShowProModeEntryModal(true);
@@ -5968,10 +5975,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                        <span className="font-bold text-primary">
                                            {(() => {
                                                try {
-                                                   const storageKey = 'mokha_story_projects';
-                                                   const data = localStorage.getItem(storageKey);
-                                                   const projects = data ? JSON.parse(data) : [];
-                                                   return projects ? projects.length : 0;
+                                                   return projectStore.getAll('storyProjects').length;
                                                } catch (error) {
                                                    return 0;
                                                }
