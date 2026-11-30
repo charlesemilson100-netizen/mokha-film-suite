@@ -1,4 +1,5 @@
 import { projectStore } from '../core/projectStore';
+import { openRoom } from '../core/appBus';
 
 // ════════════════════════════════════════════════════════════════════════════════
         // STORY BLUEPRINT ENGINE & PRO SCRIPT BUILDER
@@ -653,8 +654,13 @@ import { projectStore } from '../core/projectStore';
 
         export const ExportEngine = {
             // Export script to PDF
-            exportPDF: (script, blueprint) => {
-                // Use existing PDF library (jsPDF if available, or fallback to simple text export)
+            // Real PDF/Word layout lives in Export Studio. With a saved project id this opens it;
+            // without one it falls back to a plain-text draft (named .txt, not a fake .pdf).
+            exportPDF: (script, blueprint, { projectId } = {}) => {
+                if (projectId) {
+                    openRoom('export-studio', { source: { kind: 'pro', projectId } });
+                    return;
+                }
                 const title = script.title || `${blueprint.storyType} Script`;
                 const author = script.author || 'Unknown Author';
                 const date = new Date().toLocaleDateString();
@@ -702,7 +708,7 @@ import { projectStore } from '../core/projectStore';
                 // Download as PDF (using text-based approach for now)
                 const element = document.createElement('a');
                 element.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(pdfContent));
-                element.setAttribute('download', `${title.replace(/\s+/g, '_')}.pdf`);
+                element.setAttribute('download', `${title.replace(/\s+/g, '_')}.txt`);
                 element.style.display = 'none';
                 document.body.appendChild(element);
                 element.click();

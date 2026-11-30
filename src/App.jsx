@@ -4719,7 +4719,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                           </div>
                                           {/* Script toolbar — row 2: export actions */}
                                           <div className="grid grid-cols-5 gap-1.5 mb-2 shrink-0">
-                                              <button onClick={openExportModal} disabled={isExportingPDF} className={`text-[10px] bg-primary hover:bg-primaryHover text-white px-2 py-2 rounded-lg transition-all border border-primary flex items-center justify-center gap-1.5 font-bold uppercase tracking-wider shadow-sm ${isExportingPDF ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                                              <button onClick={() => openRoomView('export-studio', { source: { kind: 'shots', projectId: activeProjectId } })} onContextMenu={(e) => { e.preventDefault(); openExportModal(); }} disabled={isExportingPDF} data-export-studio-button="true" title="Export Studio — lay out PDF / Word / text (right-click for quick PDF)" className={`text-[10px] bg-primary hover:bg-primaryHover text-white px-2 py-2 rounded-lg transition-all border border-primary flex items-center justify-center gap-1.5 font-bold uppercase tracking-wider shadow-sm ${isExportingPDF ? 'opacity-50 cursor-not-allowed' : ''}`}>
                                                   {isExportingPDF ? <Icon name="Timer" size={12} className="animate-spin" /> : <Icon name="FileDown" size={12} />}
                                                   <span>PDF</span>
                                               </button>
@@ -5362,11 +5362,18 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                            <div className="p-4 border-b border-border-light dark:border-border-dark flex items-center justify-between bg-input-light dark:bg-input-dark/50">
                                <h2 className="text-lg font-bold text-textMain-light dark:text-textMain-dark flex items-center space-x-2">
                                    <Icon name="FileDown" size={20} className="text-primary" />
-                                   <span>Export PDF Storyboard</span>
+                                   <span>Quick PDF Storyboard</span>
                                </h2>
                                <button onClick={() => setShowExportModal(false)} className="text-textMuted-light dark:text-textMuted-dark hover:text-textMain-light dark:hover:text-textMain-dark"><Icon name="X" size={20} /></button>
                            </div>
                            <div className="p-6 overflow-y-auto custom-scrollbar flex flex-col space-y-4">
+                               <button onClick={() => { setShowExportModal(false); openRoomView('export-studio', { source: { kind: 'shots', projectId: activeProjectId } }); }} className="flex items-center gap-3 p-3 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 text-left transition-colors">
+                                   <Icon name="Layers" size={18} className="text-primary shrink-0" />
+                                   <span className="flex flex-col">
+                                       <span className="text-sm font-bold text-textMain-light dark:text-textMain-dark">Open in Export Studio</span>
+                                       <span className="text-[11px] text-textMuted-light dark:text-textMuted-dark">Full layout control, images, fonts, Word and text export — stays linked to this project.</span>
+                                   </span>
+                               </button>
                                <div className="flex flex-col space-y-1.5">
                                    <label className="text-xs font-bold text-textMuted-light dark:text-textMuted-dark uppercase tracking-wider">Document Title</label>
                                    <input value={pdfConfig.title} onChange={e => setPdfConfig({...pdfConfig, title: e.target.value})} className="w-full bg-input-light dark:bg-input-dark border border-border-light dark:border-border-dark text-textMain-light dark:text-textMain-dark rounded-lg p-2 text-sm focus:ring-1 focus:ring-primary outline-none shadow-sm" />
@@ -7146,7 +7153,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Clipboard" label="Copy Selected Text" action={() => fallbackCopy(selectedText, () => addToast('Selection copied ✓', 'success'))} disabled={!selectedText} />
                                <MenuItem icon="Zap" label="Copy as Shotified" action={() => { const t = shots.map((sh,i)=>`Shot ${i+1}: ${shotifyPrompt(sh.subject,sh.selections,sh.sfx,sh.bgm,sh.dialogues,sh.mode||'video',videoPlatform,sh.negativePrompt)}`).join('\n\n'); fallbackCopy(t, () => addToast('Shotified script copied ✓', 'success')); }} />
                                <Divider />
-                               <MenuItem icon="FileText" label="Open in Export Studio" action={() => openRoomView('export-studio', { projectId: activeProjectId, source: 'shots' })} />
+                               <MenuItem icon="FileText" label="Open in Export Studio" action={() => openRoomView('export-studio', { source: { kind: 'shots', projectId: activeProjectId } })} />
                                <MenuItem icon="FileText" label="Quick Storyboard PDF" action={() => setShowExportModal(true)} />
                                <AiSendItems getText={() => selectedText || fullScript} submenuKey="output-ai" />
                                <MenuItem icon="MessageSquare" label="Send to MOKHA Agent" action={() => { window.dispatchEvent(new CustomEvent('mokha:sendToAgent', { detail: { text: fullScript.substring(0, 800), label: 'scene script' } })); closeCtxMenu(); addToast('Sent to MOKHA Agent ✓', 'success'); }} />

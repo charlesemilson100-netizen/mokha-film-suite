@@ -3,10 +3,6 @@
  */
 import { strFromU8, unzipSync } from 'fflate';
 
-const unzip = (bytes) => {
-    const files = unzipSync(bytes);
-    return { names: Object.keys(files), read: (name) => strFromU8(files[name]) };
-};
 import { createBlock, createDocument, createImage } from '../model';
 import { layoutDocument } from '../layout';
 import { renderText } from '../render/text';
@@ -14,6 +10,11 @@ import { renderFountain } from '../render/fountain';
 import { renderMarkdown } from '../render/markdown';
 import { buildDocx, docxBytes } from '../render/docx';
 import { buildPrintHtml } from '../render/pdf';
+
+const unzip = (bytes) => {
+    const files = unzipSync(bytes);
+    return { names: Object.keys(files), read: (name) => strFromU8(files[name]) };
+};
 
 function screenplayDoc() {
     const doc = createDocument({ title: 'Night Run', presetId: 'screenplay', author: 'Ana' });

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DirectorBrainPanel } from '../director/DirectorBrainPanel';
 import { CharacterArcMapper } from './CharacterArcMapper';
 import { useConfirm } from '../ui/ConfirmDialog';
@@ -7,6 +7,8 @@ import { useToast } from '../ui/ToastProvider';
 import { FastBrain } from '../../engine/directorBrain';
 import { escapeHtml } from '../../engine/format';
 import { ExportEngine, LocalStorageManager, PromptConverter, WritingModeManager } from '../../engine/script';
+import { openRoom } from '../../core/appBus';
+import { projectStore } from '../../core/projectStore';
 
 // ── Pro Script Builder Component ────────────────────────────────────────────────
 
@@ -44,6 +46,8 @@ import { ExportEngine, LocalStorageManager, PromptConverter, WritingModeManager 
 
             // ── Project Management State ────────────────────────────────────────────────
             const [currentProject, setCurrentProject] = useState(null);
+            const currentProjectRef = useRef(currentProject);
+            currentProjectRef.current = currentProject;
             const [projectTitle, setProjectTitle] = useState('');
             const [projectAuthor, setProjectAuthor] = useState('');
             const [showSaveDialog, setShowSaveDialog] = useState(false);
@@ -815,6 +819,7 @@ import { ExportEngine, LocalStorageManager, PromptConverter, WritingModeManager 
                 const result = LocalStorageManager.saveProject(projectData);
                 
                 if (result.success) {
+                    currentProjectRef.current = { ...projectData, id: result.projectId };
                     setCurrentProject({ ...projectData, id: result.projectId });
                     setSaveMessage('✓ Project saved successfully');
                     setTimeout(() => setSaveMessage(''), 3000);
@@ -829,6 +834,29 @@ import { ExportEngine, LocalStorageManager, PromptConverter, WritingModeManager 
                 
                 setIsSaving(false);
                 setShowSaveDialog(false);
+                return result.success ? result.projectId : null;
+            };
+
+            // Export Studio edits the saved project; reload it here so both stay in step.
+            const editorStateRef = useRef(null);
+            editorStateRef.current = { projectTitle, projectAuthor, characterArcs, synopsis };
+            useEffect(() => projectStore.subscribe('storyProjects', (event) => {
+                if (event.origin !== 'export-studio') return;
+                const id = currentProjectRef.current?.id;
+                if (!id || !(event.ids || []).includes(String(id))) return;
+                const project = LocalStorageManager.loadProject(id);
+                if (!project || !project.script) return;
+                setScript(project.script);
+                setCurrentProject(prev => ({ ...(prev || {}), ...project }));
+                const st = editorStateRef.current;
+                setLastSavedState(JSON.stringify({ script: project.script, projectTitle: st.projectTitle, projectAuthor: st.projectAuthor, characterArcs: st.characterArcs, synopsis: st.synopsis }));
+                setHasUnsavedChanges(false);
+            }), []);
+
+            const openExportStudio = () => {
+                const projectId = saveCurrentProject();
+                if (!projectId) return;
+                openRoom('export-studio', { source: { kind: 'pro', projectId } });
             };
 
             const handleLoadProject = async (projectId) => {
@@ -3285,8 +3313,17 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                     <span className="hidden md:inline">Preview</span>
                                 </button>
                                 <button 
+                                    onClick={openExportStudio}
+                                    title="Open Export Studio — lay out the screenplay as PDF / Word, linked to this script"
+                                    data-pro-export-studio="true"
+                                    className="flex-1 md:flex-none px-2 md:px-3 py-1 md:py-2 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 flex items-center gap-1 md:gap-2 text-xs md:text-sm font-bold"
+                                >
+                                    <Icon name="FileDown" size={14} />
+                                    <span className="hidden md:inline">Export Studio</span>
+                                </button>
+                                <button 
                                     onClick={() => setShowExportModal(true)}
-                                    title="Export Project"
+                                    title="Quick export (prompt, text, markdown)"
                                     className="flex-1 md:flex-none px-2 md:px-3 py-1 md:py-2 rounded-lg bg-input-light dark:bg-input-dark border border-border-light dark:border-border-dark hover:border-primary/50 flex items-center gap-1 md:gap-2 text-xs md:text-sm font-semibold"
                                 >
                                     <Icon name="Download" size={14} />
@@ -3694,7 +3731,7 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                 <button onClick={() => ExportEngine.exportTXT(script, blueprint)} className="flex-1 md:flex-none px-2 md:px-4 py-1 md:py-2 rounded-lg border border-border-light dark:border-border-dark hover:bg-panel-light dark:hover:bg-panel-dark text-xs md:text-sm font-semibold">
                                     TXT
                                 </button>
-                                <button onClick={() => ExportEngine.exportPDF(script, blueprint)} className="flex-1 md:flex-none px-2 md:px-4 py-1 md:py-2 rounded-lg border border-border-light dark:border-border-dark hover:bg-panel-light dark:hover:bg-panel-dark text-xs md:text-sm font-semibold">
+                                <button onClick={openExportStudio} title="Lay out and export in Export Studio" className="flex-1 md:flex-none px-2 md:px-4 py-1 md:py-2 rounded-lg border border-border-light dark:border-border-dark hover:bg-panel-light dark:hover:bg-panel-dark text-xs md:text-sm font-semibold">
                                     PDF
                                 </button>
                                 <button onClick={onClose} className="flex-1 md:flex-none px-2 md:px-4 py-1 md:py-2 rounded-lg border border-border-light dark:border-border-dark hover:bg-panel-light dark:hover:bg-panel-dark text-xs md:text-sm font-semibold">
