@@ -917,7 +917,7 @@ export default function App() {
               setNewCustomPrompt({ title: '', category: 'UGC', text: '' });
           };
 
-          const deleteCustomLibraryPrompt = (id) => { if(confirm("Delete this custom prompt?")) setCustomPromptLibrary(prev => prev.filter(p => p.id !== id)); };
+          const deleteCustomLibraryPrompt = async (id) => { if (await appConfirm('Delete this custom prompt?')) setCustomPromptLibrary(prev => prev.filter(p => p.id !== id)); };
           
           const handleMagicEnhance = async () => {
               if (!subject.trim()) { addToast("Enter a basic subject first.", 'warning', 3000); return; }
@@ -2209,7 +2209,7 @@ export default function App() {
                   voiceStyle: d.voiceStyle,
                   createdAt: Date.now()
               };
-              setFavorites(prev => [...prev, favorite]);
+              updateFavorites(prev => [...prev, favorite]);
               addToast('✓ Added to favorites', 'success');
           };
 
@@ -2220,7 +2220,7 @@ export default function App() {
                   ...scene,
                   dialogues: [...(scene.dialogues || []), JSON.parse(JSON.stringify(d))]
               }));
-              setScenes(newScenes);
+              updateActiveProjectScenes(() => newScenes);
               addToast(`✓ Dialogue applied to ${scenes.length} scenes`, 'success');
           };
 
@@ -2605,7 +2605,14 @@ export default function App() {
                   }
                   const safeProjectName = (pdfConfig.title || activeProject.name).replace(/[^a-zA-Z0-9\s\-_]/g, '').trim().replace(/\s+/g, '_') || 'Storyboard';
                   try {
-                      await html2pdf().set({
+                      if (typeof window.html2pdf !== 'function') {
+                          setIsExportingPDF(false);
+                          setShowExportModal(false);
+                          addToast('The quick PDF engine is unavailable offline, opening Export Studio instead.', 'info', 4500);
+                          openRoomView('export-studio', { source: { kind: 'shots', projectId: activeProjectId } });
+                          return;
+                      }
+                      await window.html2pdf().set({
                           margin: 10, filename: `${safeProjectName}_Storyboard.pdf`,
                           image: { type: 'jpeg', quality: 0.98 },
                           html2canvas: { scale: 2, useCORS: true },
@@ -3286,6 +3293,20 @@ Output strictly valid JSON as an array of objects. Do not include markdown code 
               if (!res.ok) throw new Error(`Ollama error: ${res.status}`);
               const data = await res.json();
               return data.response || '';
+          };
+
+          const handleDescribeImage = async (imageDataUrl) => {
+              if (!isLlavaReady) { addToast('LLaVA not connected. Use the Script Parser AI panel to connect.', 'warning', 5000); return; }
+              setIsGenerating(true);
+              try {
+                  const desc = await callLLaVA(
+                      'You are a cinematographer. Describe this image as a concise cinematic shot description for an AI video generator. Include subject, action, mood, lighting, and style. Output only the description.',
+                      imageDataUrl
+                  );
+                  if (desc.trim()) setSubject(prev => (prev ? `${prev} ${desc.trim()}` : desc.trim()));
+                  else addToast('LLaVA returned no description.', 'warning', 3000);
+              } catch (err) { addToast('LLaVA error: ' + err.message, 'error', 4000); }
+              finally { setIsGenerating(false); }
           };
 
           const handleLLaVASuggest = async () => {
@@ -5692,7 +5713,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                    <Icon name="Layout" size={20} className="text-violet-500" />
                                    Storyboard Import
                                </h2>
-                               <button onClick={() => { setShowStoryboardPromptModal(false); s}} className="text-textMuted-light dark:text-textMuted-dark hover:text-textMain-light dark:hover:text-textMain-dark"><Icon name="X" size={20} /></button>
+                               <button onClick={() => { setShowStoryboardPromptModal(false); }} className="text-textMuted-light dark:text-textMuted-dark hover:text-textMain-light dark:hover:text-textMain-dark"><Icon name="X" size={20} /></button>
                            </div>
                            <div className="p-5 flex flex-col gap-4">
                                <div className="flex gap-4">
@@ -6245,7 +6266,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        else if (cmd === 'library') setShowPromptLibraryModal(true);
                        else if (cmd === 'story') setShowStoryEngineModal(true);
                        else if (cmd === 'newProject') handleCreateProject();
-                       else if (cmd === 'newScene') addScene && addScene();
+                       else if (cmd === 'newScene') createNewScene();
                        else if (cmd === 'toggleTheme') setIsDarkMode(p => !p);
                        else if (cmd === 'focusMode') setIsFocusMode(p => !p);
                        else if (cmd === 'switchProject') { setActiveProjectId(arg); setCurrentView('editor'); }
