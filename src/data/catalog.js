@@ -673,6 +673,17 @@ export const SHORTCUT_REGISTRY = [
 
 export const SHORTCUT_GROUPS = [
             {
+                label: 'Rooms (v7)',
+                shortcuts: [
+                    { id: 'room-export',  display: 'Ctrl+Shift+1', description: 'Open Export Studio' },
+                    { id: 'room-cinema',  display: 'Ctrl+Shift+2', description: 'Open Cinema Room' },
+                    { id: 'room-backups', display: 'Ctrl+Shift+3', description: 'Open Backups' },
+                    { id: 'room-browser', display: 'Ctrl+Shift+B', description: 'Studio Browser' },
+                    { id: 'export-fit-w', display: 'Ctrl+Shift+9', description: 'Export: fit page width' },
+                    { id: 'export-fit-p', display: 'Ctrl+Shift+0', description: 'Export: fit whole page' },
+                ],
+            },
+            {
                 label: 'Shot Actions',
                 shortcuts: [
                     { id: 'new-shot',       display: 'N',    description: 'New Shot' },

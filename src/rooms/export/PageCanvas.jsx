@@ -233,6 +233,7 @@ export function PageCanvas({
     return (
         <div
             ref={containerRef}
+            data-export-canvas="true"
             className="flex-1 overflow-auto bg-neutral-300 dark:bg-[#0b0d12] custom-scrollbar"
             onClick={() => onSelect(null)}
             data-export-canvas="true"

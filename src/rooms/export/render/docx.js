@@ -196,7 +196,8 @@ export async function buildDocx(doc, layout, { prepareImage }) {
     });
 
     return new Document({
-        creator: 'MOKHA FILM Suite',
+        creator: doc.titlePage?.author || 'Charles Emilson',
+        lastModifiedBy: 'MOKHA FILM Suite by Charles Emilson',
         title: doc.title,
         description: 'Exported from MOKHA Export Studio',
         styles: { default: { document: { run: { font: resolveStyle(doc, { type: 'action' }).fontFamily, size: 22 } } } },

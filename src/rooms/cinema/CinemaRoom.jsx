@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/ui/Icon';
+import { BRAND } from '../../data/brand';
 import { VideoBridge } from '../../engine/llm';
 import { getVideoProvider, isFinished, JOB_STATUS, listVideoProviders, waitForJob } from '../../core/videoProviders';
 
@@ -93,7 +94,7 @@ export default function CinemaRoom({ params = {}, onClose, context = {} }) {
                     <span className="text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 border border-rose-500/30">Preview</span>
                 </div>
                 <div className="flex-1" />
-                <div className="text-[11px] text-neutral-500">{project ? project.name : 'No project selected'}</div>
+                <div className="text-[11px] text-neutral-500">{project ? project.name : 'No project selected'} · {BRAND.byline}</div>
             </header>
 
             <div className="flex-1 flex min-h-0">

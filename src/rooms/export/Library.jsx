@@ -1,3 +1,4 @@
+import { BRAND } from '../../data/brand';
 import React, { useMemo, useState } from 'react';
 import { Icon } from '../../components/ui/Icon';
 import { PRESETS } from './model';
@@ -34,7 +35,7 @@ export function Library({ store, documents, onOpen, onCreate, onDuplicate, onDel
             <div className="max-w-5xl mx-auto px-8 py-10">
                 <div className="flex items-end justify-between mb-8">
                     <div>
-                        <div className="text-[10px] font-black uppercase tracking-[0.25em] text-emerald-400 mb-2">Export Studio</div>
+                        <div className="text-[10px] font-black uppercase tracking-[0.25em] text-emerald-400 mb-2">Export Studio · {BRAND.byline}</div>
                         <h1 className="text-3xl font-black text-white tracking-tight">Your documents</h1>
                         <p className="text-sm text-neutral-400 mt-1">Screenplays, storyboards and prompt sheets stay linked to your scripts and shots. Open one to keep editing.</p>
                     </div>

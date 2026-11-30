@@ -17,6 +17,7 @@ import { Library } from './Library';
 import { EXPORT_FORMATS, exportDocument } from './render';
 import { BlockMenu } from './BlockMenu';
 import { AI_TARGETS, loadAiTemplates } from '../../core/aiBridge';
+import { applyLook, captureLook, documentStats, fitZoom, getDefaultAuthor, loadLooks, saveLooks, setDefaultAuthor, withCreditFooter } from './looks';
 
 const BASE_SCALE = 96 / 25.4;
 const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -58,6 +59,9 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
     const [exporting, setExporting] = useState(null);
     const [exportMenu, setExportMenu] = useState(false);
     const [sourceVersion, setSourceVersion] = useState(0);
+    const fitToRef = useRef(() => {});
+    const [looks, setLooks] = useState(() => loadLooks());
+    const [defaultAuthor, setDefaultAuthorState] = useState(() => getDefaultAuthor());
 
     const scale = BASE_SCALE * zoom;
     useEffect(() => { localStorage.setItem('mokha_export_zoom', String(zoom)); }, [zoom]);
@@ -180,12 +184,12 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
             const adapter = getAdapter(source.kind);
             const project = getSourceProject(store, source);
             if (!adapter || !project) { toast('That project could not be found.', 'error'); return null; }
-            doc0 = createDocument({ title: adapter.title(project), presetId: preset, source, author: adapter.author(project) });
+            doc0 = createDocument({ title: adapter.title(project), presetId: preset, source, author: adapter.author(project) || getDefaultAuthor() });
             doc0.blocks = blocksFromSource(adapter.toBlocks(project, adapterCtx));
             if (source.kind === 'shots') doc0.blocks.unshift(createBlock('title', adapter.title(project)));
             if (source.kind === 'shots' && preset === 'storyboard') doc0 = await insertShotFrames(doc0, { silent: true });
         } else {
-            doc0 = createDocument({ title: 'Untitled Document', presetId: preset });
+            doc0 = createDocument({ title: 'Untitled Document', presetId: preset, author: getDefaultAuthor() });
             doc0.blocks = [createBlock('title', 'Untitled Document'), createBlock('action', '')];
         }
         const saved = saveDocument(store, doc0);
@@ -504,6 +508,8 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
             const key = e.key.toLowerCase();
             if (mod && key === 's') { e.preventDefault(); saveNow(); toast('Saved', 'success'); return; }
             if (mod && key === 'p') { e.preventDefault(); runExport('pdf'); return; }
+            if (mod && e.shiftKey && e.code === 'Digit9') { e.preventDefault(); fitToRef.current('width'); return; }
+            if (mod && e.shiftKey && e.code === 'Digit0') { e.preventDefault(); fitToRef.current('page'); return; }
             if (isTypingTarget(document.activeElement)) return;
             if (mod && key === 'z' && !e.shiftKey) { e.preventDefault(); undo(); return; }
             if ((mod && key === 'z' && e.shiftKey) || (mod && key === 'y')) { e.preventDefault(); redo(); return; }
@@ -570,6 +576,20 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
     }
 
     const contentPages = layout.pages.filter(p => p.kind === 'content').length;
+    const stats = documentStats(doc, contentPages);
+
+    const fitTo = (mode) => {
+        const canvas = document.querySelector('[data-export-studio] [data-export-canvas]');
+        if (!canvas) return;
+        setZoom(fitZoom({ viewport: { width: canvas.clientWidth, height: canvas.clientHeight }, pageWidthMm: layout.width, pageHeightMm: layout.height, baseScale: BASE_SCALE, mode }));
+    };
+    fitToRef.current = fitTo;
+    const persistLooks = (next) => { setLooks(next); saveLooks(next); };
+    const saveLook = (name) => {
+        persistLooks([captureLook(docRef.current, name), ...looks]);
+        toast('Look saved ✓ Apply it to any document from the Page tab.', 'success');
+    };
+    const changeDefaultAuthor = (name) => { setDefaultAuthorState(name); setDefaultAuthor(name); };
     const currentPageLabel = currentPage === -1 ? 'the title page' : `page ${currentPage + 1}`;
 
     return (
@@ -591,6 +611,8 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
                     <button onClick={() => setZoom(z => ZOOMS.slice().reverse().find(v => v < z - 0.001) || z)} title="Zoom out" className="p-1.5 rounded-md text-neutral-300 hover:bg-white/10"><Icon name="ZoomOut" size={15} /></button>
                     <button onClick={() => setZoom(1)} className="w-12 text-[11px] font-bold text-neutral-300 tabular-nums hover:text-white" title="Reset zoom">{Math.round(zoom * 100)}%</button>
                     <button onClick={() => setZoom(z => ZOOMS.find(v => v > z + 0.001) || z)} title="Zoom in" className="p-1.5 rounded-md text-neutral-300 hover:bg-white/10"><Icon name="ZoomIn" size={15} /></button>
+                    <button onClick={() => fitTo('width')} title="Fit page width (Ctrl+Shift+9)" data-zoom-fit="width" className="px-1.5 py-1 rounded-md text-[10px] font-bold text-neutral-300 hover:bg-white/10">Fit width</button>
+                    <button onClick={() => fitTo('page')} title="Fit whole page (Ctrl+Shift+0)" data-zoom-fit="page" className="px-1.5 py-1 rounded-md text-[10px] font-bold text-neutral-300 hover:bg-white/10">Fit page</button>
                 </div>
                 <div className="w-px h-6 bg-white/10 mx-1" />
                 <select value={doc.presetId} onChange={(e) => onDoc(d => applyPreset(d, e.target.value))} title="Layout preset" className="bg-black/30 border border-white/10 rounded-md px-2 py-1 text-[11px] text-neutral-200">
@@ -692,6 +714,14 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
                         onDoc={onDoc}
                         onApplyPreset={(id) => onDoc(d => applyPreset(d, id))}
                         contentPageCount={contentPages}
+                        stats={stats}
+                        looks={looks}
+                        onSaveLook={saveLook}
+                        onApplyLook={(look) => onDoc(d => applyLook(d, look))}
+                        onDeleteLook={(id) => persistLooks(looks.filter(l => l.id !== id))}
+                        onCreditFooter={() => onDoc(d => withCreditFooter(d))}
+                        defaultAuthor={defaultAuthor}
+                        onDefaultAuthor={changeDefaultAuthor}
                         onEditText={editText}
                         onUnlink={(id) => onDoc(d => ({ ...d, blocks: d.blocks.map(b => (b.id === id ? { ...b, sourceRef: null, readOnly: false, missing: false } : b)) }))}
                         describeRef={(ref) => (ref.kind === 'pro' ? 'this line of the Pro Script' : ref.field === 'prompt' ? "this shot's prompt override" : ref.field === 'subject' ? "this shot's action" : 'this element')}

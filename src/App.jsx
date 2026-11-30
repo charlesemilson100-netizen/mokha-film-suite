@@ -2529,7 +2529,20 @@ export default function App() {
               }
               handleSendBrowserTextToEditor(text);
           };
-          busHandlersRef.current = { sendTextToAI, insertIntoEditor: insertBrowserText, openRoomView };
+          busHandlersRef.current = { sendTextToAI, insertIntoEditor: insertBrowserText, openRoomView, activeProjectId };
+          useEffect(() => {
+              const roomKeys = { Digit1: 'export-studio', Digit2: 'cinema-room', Digit3: 'backups' };
+              const onRoomKey = (e) => {
+                  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return;
+                  const id = roomKeys[e.code];
+                  if (!id) return;
+                  e.preventDefault();
+                  if (activeRoomRef.current && activeRoomRef.current.id === id) return;
+                  busHandlersRef.current.openRoomView(id, { projectId: busHandlersRef.current.activeProjectId });
+              };
+              window.addEventListener('keydown', onRoomKey);
+              return () => window.removeEventListener('keydown', onRoomKey);
+          }, []);
           useEffect(() => {
               const offs = [
                   appBus.on(BUS_EVENTS.OPEN_ROOM, ({ id, params }) => busHandlersRef.current.openRoomView(id, params)),

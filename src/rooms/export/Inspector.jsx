@@ -17,7 +17,27 @@ function Tabs({ tab, setTab, tabs }) {
     );
 }
 
-function PageTab({ doc, onDoc, onApplyPreset, contentPageCount }) {
+function LooksSection({ looks = [], onSave, onApply, onDelete }) {
+    const [name, setName] = useState('');
+    return (
+        <Section title="My looks">
+            <div className="text-[10px] text-neutral-500 leading-snug">Save the page setup and styles you like, then reuse them on any document. Your text and images are never touched.</div>
+            <div className="flex gap-1.5">
+                <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && onSave) { onSave(name); setName(''); } }} placeholder="Name this look" data-look-name="true" className="flex-1 min-w-0 bg-black/30 border border-white/10 rounded-md px-2 py-1 text-[11px] outline-none focus:border-primary/60" />
+                <button onClick={() => { onSave(name); setName(''); }} data-look-save="true" className="px-2.5 py-1 rounded-md text-[10px] font-black bg-primary/20 text-primary border border-primary/50 hover:bg-primary/30">Save</button>
+            </div>
+            {looks.map(look => (
+                <div key={look.id} data-look-item={look.id} className="flex items-center gap-1.5 rounded-md border border-white/10 px-2 py-1">
+                    <span className="flex-1 truncate text-[11px] font-semibold text-neutral-200">{look.name}</span>
+                    <button onClick={() => onApply(look)} data-look-apply="true" className="px-2 py-0.5 rounded text-[10px] font-bold text-emerald-400 hover:bg-emerald-500/10">Apply</button>
+                    <button onClick={() => onDelete(look.id)} title="Delete look" className="p-1 rounded text-neutral-500 hover:text-red-400"><Icon name="Trash2" size={11} /></button>
+                </div>
+            ))}
+        </Section>
+    );
+}
+
+function PageTab({ doc, onDoc, onApplyPreset, contentPageCount, stats, looks, onSaveLook, onApplyLook, onDeleteLook, onCreditFooter, defaultAuthor, onDefaultAuthor }) {
     const page = doc.page;
     const setPage = (patch, coalesce) => onDoc(d => ({ ...d, page: { ...d.page, ...patch } }), coalesce);
     const setMargin = (side, v) => onDoc(d => ({ ...d, page: { ...d.page, margins: { ...d.page.margins, [side]: v } } }), `margin-${side}`);
@@ -32,6 +52,7 @@ function PageTab({ doc, onDoc, onApplyPreset, contentPageCount }) {
                 </Row>
                 <div className="text-[10px] text-neutral-500 leading-snug">{PRESETS[doc.presetId]?.description} Changing preset restyles everything but keeps your content, images and per-block overrides.</div>
             </Section>
+            <LooksSection looks={looks} onSave={onSaveLook} onApply={onApplyLook} onDelete={onDeleteLook} />
             <Section title="Paper">
                 <Row label="Size">
                     <SelectField value={page.size} onChange={(v) => setPage({ size: v, width: page.width || 210, height: page.height || 297 })} options={[...Object.entries(PAGE_SIZES).map(([id, s]) => ({ value: id, label: `${s.label} (${s.width}×${s.height})` })), { value: 'Custom', label: 'Custom…' }]} />
@@ -73,6 +94,7 @@ function PageTab({ doc, onDoc, onApplyPreset, contentPageCount }) {
                 {page.header?.show && <TextField value={page.header.text} onChange={(v) => setPage({ header: { ...page.header, text: v } }, 'header')} placeholder="e.g. NIGHT RUN — Blue Draft" />}
                 <Toggle checked={!!page.footer?.show} onChange={(v) => setPage({ footer: { ...page.footer, show: v } })} label="Footer" />
                 {page.footer?.show && <TextField value={page.footer.text} onChange={(v) => setPage({ footer: { ...page.footer, text: v } }, 'footer')} placeholder="e.g. © 2026 Mokha Films — Confidential" />}
+                {onCreditFooter && <button onClick={onCreditFooter} data-credit-footer="true" className="self-start px-2.5 py-1 rounded-md text-[10px] font-bold border border-white/10 text-neutral-300 hover:bg-white/10">Add “Made with MOKHA · Charles Emilson”</button>}
             </Section>
             <Section title="Screenplay rules" right={<Toggle checked={!!page.screenplayRules} onChange={(v) => setPage({ screenplayRules: v })} />}>
                 <div className="text-[10px] text-neutral-500 leading-snug">Keeps character cues with their dialogue and splits long speeches with (MORE) / (CONT'D).</div>
@@ -88,7 +110,13 @@ function PageTab({ doc, onDoc, onApplyPreset, contentPageCount }) {
                     </>
                 )}
             </Section>
-            <div className="px-3 py-3 text-[10px] text-neutral-500">{contentPageCount} page{contentPageCount === 1 ? '' : 's'}{doc.titlePage?.show ? ' + title page' : ''}</div>
+            <Section title="New documents">
+                <Row label="Author"><TextField value={defaultAuthor || ''} onChange={(v) => onDefaultAuthor && onDefaultAuthor(v)} placeholder="Pre-filled on every new title page" /></Row>
+            </Section>
+            <div className="px-3 py-3 text-[10px] text-neutral-500 leading-relaxed" data-export-stats="true">
+                {contentPageCount} page{contentPageCount === 1 ? '' : 's'}{doc.titlePage?.show ? ' + title page' : ''}
+                {stats && <> · {stats.words.toLocaleString()} words · about {stats.readMinutes} min read{stats.screenMinutes ? ` · about ${stats.screenMinutes} min on screen` : ''}</>}
+            </div>
         </>
     );
 }
