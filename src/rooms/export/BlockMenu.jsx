@@ -72,7 +72,9 @@ export function BlockMenu({ x, y, block, targets, templates, canReadReply, onAct
             <Item icon="Download" label="Insert last AI reply below" disabled={!canReadReply} onClick={run('insert-reply')} />
             <Divider />
             <Item icon={block.hidden ? 'Eye' : 'EyeOff'} label={block.hidden ? 'Show block' : 'Hide block'} onClick={run('toggle-hidden')} />
-            <Item icon="Trash2" label="Delete block" danger onClick={run('delete')} hint="Del" />
+            {block.sourceRef && !block.missing
+                ? <Item icon="Trash2" label="Linked — hide it instead" disabled onClick={() => {}} />
+                : <Item icon="Trash2" label="Delete block" danger onClick={run('delete')} hint="Del" />}
         </div>
     );
 }
