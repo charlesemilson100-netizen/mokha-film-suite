@@ -2386,12 +2386,14 @@ export default function App() {
                   || (studioBrowserSeed && studioBrowserSeed.url)
                   || (STUDIO_BROWSER_SITES[0] && STUDIO_BROWSER_SITES[0].url)
                   || 'https://higgsfield.ai/';
-              // navigate:false shows the panel without loading anything, for callers
-              // (the Electron send-to-ai bridge) that drive navigation themselves.
+              // Without a URL (sidebar/toolbar toggle) the panel reopens on whatever page it
+              // was showing. navigate:false is for callers that drive navigation themselves
+              // (the Electron send-to-ai bridge).
+              const navigate = options.navigate !== false && !!url;
               setStudioBrowserSeed({
-                  url: options.navigate === false && studioBrowserSeed ? studioBrowserSeed.url : targetUrl,
+                  url: !navigate && studioBrowserSeed ? studioBrowserSeed.url : targetUrl,
                   promptText: text || '',
-                  navigate: options.navigate !== false,
+                  navigate,
                   nonce: Date.now()
               });
               setBrowserPanelOpen(true);
@@ -6292,7 +6294,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                {/* In-app Studio Browser dockable panel */}
                {browserPanelOpen && (
                    <div
-                       className="fixed inset-y-0 right-0 z-[9200] flex pointer-events-none"
+                       className={`fixed inset-y-0 right-0 z-[9200] flex pointer-events-none ${activeRoom ? 'bg-base-light dark:bg-base-dark' : ''}`}
                        style={{
                            width: browserPanelMode === 'full'
                                ? '100%'
