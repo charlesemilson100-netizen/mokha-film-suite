@@ -41,3 +41,13 @@ registerRoom({
     description: 'Video generation workspace. Connect AI video providers here.',
     component: lazy(() => import('../rooms/cinema/CinemaRoom'))
 });
+
+registerRoom({
+    id: 'backups',
+    label: 'Backups',
+    icon: 'Database',
+    accent: 'text-sky-400',
+    status: 'ready',
+    description: 'Automatic and manual copies of your projects, stories and documents, with one-click restore.',
+    component: lazy(() => import('../rooms/backups/BackupsRoom'))
+});

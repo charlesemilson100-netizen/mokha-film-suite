@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MOKHA FILM Suite v6.0</title>
+    <title>MOKHA FILM Suite v7.0 — by Charles Emilson</title>
 
     <!-- App Icon -->
     <link rel="icon" href="logo.png" type="image/png">
@@ -14,11 +14,10 @@
     <meta name="application-name" content="MOKHA FILM">
     <meta name="theme-color" content="#0f172a">
     
-    <!-- Load Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tailwind and html2pdf ship with the app so it works fully offline -->
+    <script src="%PUBLIC_URL%/vendor/tailwind-play.js"></script>
     
-    <!-- Load html2pdf for Local PDF Export -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+        <script src="%PUBLIC_URL%/vendor/html2pdf.bundle.min.js"></script>
 
     <!-- Load WebLLM for Local In-Browser AI -->
     <script type="module">

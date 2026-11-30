@@ -1,0 +1,47 @@
+/* MOKHA FILM Suite v7: shared motion layer.
+   Uses the individual `scale` property so it never fights Tailwind's transform utilities. */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+html { scroll-behavior: smooth; }
+
+button, a, select, input, textarea, [role='button'], [role='tab'] {
+  transition-property: background-color, color, border-color, box-shadow, opacity, scale, filter;
+  transition-duration: 0.18s;
+  transition-timing-function: var(--ease-soft);
+}
+
+button:not(:disabled):active, [role='button']:active { scale: 0.965; transition-duration: 0.08s; }
+button:disabled { transition-duration: 0.25s; }
+
+input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 3px rgb(var(--color-primary) / 0.18); }
+
+@keyframes mokha-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mokha-pop { from { opacity: 0; scale: 0.96; translate: 0 6px; } to { opacity: 1; scale: 1; translate: 0 0; } }
+@keyframes mokha-view { from { opacity: 0; translate: 0 10px; } to { opacity: 1; translate: 0 0; } }
+@keyframes mokha-room { from { opacity: 0; scale: 0.985; } to { opacity: 1; scale: 1; } }
+@keyframes mokha-rise { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
+
+.mokha-view-in { animation: mokha-view 0.38s var(--ease-out) both; }
+
+.settings-overlay { animation: mokha-fade 0.2s var(--ease-soft) both; }
+.settings-overlay > * { animation: mokha-pop 0.28s var(--ease-out) both; }
+
+[data-room] { animation: mokha-room 0.32s var(--ease-out) both; }
+[data-ctx-menu-body] { animation: mokha-pop 0.16s var(--ease-out) both; transform-origin: top left; }
+
+.mokha-stagger > * { animation: mokha-rise 0.4s var(--ease-out) both; }
+.mokha-stagger > *:nth-child(2) { animation-delay: 0.04s; }
+.mokha-stagger > *:nth-child(3) { animation-delay: 0.08s; }
+.mokha-stagger > *:nth-child(4) { animation-delay: 0.12s; }
+.mokha-stagger > *:nth-child(5) { animation-delay: 0.16s; }
+.mokha-stagger > *:nth-child(n+6) { animation-delay: 0.2s; }
+
+.custom-scrollbar { scroll-behavior: smooth; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0ms !important; transition-duration: 0.01ms !important; }
+}

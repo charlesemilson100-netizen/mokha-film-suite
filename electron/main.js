@@ -5,6 +5,8 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const isDev = require('electron-is-dev');
 const { createStore, registerStoreIpc } = require('./store');
+const { createBackupManager, registerBackupIpc } = require('./backups');
+const brand = require('./brand');
 const { registerFileIpc } = require('./files');
 const { createBrowserBridge, registerBrowserBridgeIpc } = require('./browserBridge');
 const { siteForUrl } = require('./aiSites');
@@ -17,6 +19,7 @@ protocol.registerSchemesAsPrivileged([
   }
 ]);
 let projectStore = null;
+let backupManager = null;
 
 let mainWindow;
 let splashWindow;
@@ -318,6 +321,26 @@ function createWindow() {
 function initProjectStore() {
   projectStore = createStore(path.join(app.getPath('userData'), 'library'));
   registerStoreIpc(ipcMain, projectStore);
+  backupManager = createBackupManager({
+    rootDir: projectStore.rootDir,
+    backupsDir: path.join(app.getPath('userData'), 'backups')
+  });
+  registerBackupIpc({
+    ipcMain,
+    manager: backupManager,
+    shell,
+    getMainWindow: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined)
+  });
+  const autoBackup = () => {
+    try {
+      backupManager.createIfChanged();
+    } catch (error) {
+      console.error('[backup] automatic backup failed:', error.message);
+    }
+  };
+  setTimeout(autoBackup, 20 * 1000);
+  setInterval(autoBackup, 15 * 60 * 1000).unref();
+  app.on('before-quit', autoBackup);
   // Asset URLs look like mokha-asset://asset/<sha1>.<ext>
   protocol.handle(ASSET_SCHEME, (request) => {
     const url = new URL(request.url);
@@ -340,6 +363,13 @@ registerFileIpc({
 });
 
 app.on('ready', () => {
+  app.setAboutPanelOptions({
+    applicationName: brand.app,
+    applicationVersion: app.getVersion(),
+    copyright: brand.copyright,
+    authors: [brand.owner],
+    website: brand.website
+  });
   initProjectStore();
   // Warm the persisted session so logins survive relaunches
   session.fromPartition(STUDIO_PARTITION);
@@ -424,9 +454,7 @@ function createMenu() {
       submenu: [
         {
           label: 'About MOKHA FILM Suite',
-          click: () => {
-            // Show about dialog
-          }
+          click: () => app.showAboutPanel()
         }
       ]
     }

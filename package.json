@@ -1,6 +1,6 @@
 {
   "name": "mokha-film-suite",
-  "version": "6.0.0",
+  "version": "7.0.0",
   "description": "MOKHA FILM Suite - Professional AI Film Prompt Builder",
   "main": "electron/main.js",
   "homepage": "./",
@@ -17,7 +17,7 @@
     "react-start": "react-scripts start",
     "react-build": "react-scripts build",
     "react-test": "react-scripts test",
-    "test:electron": "node --test tests/electron-store.test.js tests/electron-ai-sites.test.js",
+    "test:electron": "node --test tests/electron-store.test.js tests/electron-ai-sites.test.js tests/electron-backups.test.js",
     "react-eject": "react-scripts eject",
     "electron-start": "electron .",
     "electron-dev": "concurrently \"npm run react-start\" \"wait-on http://localhost:3000 && electron .\"",

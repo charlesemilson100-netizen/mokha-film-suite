@@ -6,6 +6,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
   revealFile: (filePath) => ipcRenderer.invoke('file:reveal', filePath),
   exportPdf: (options) => ipcRenderer.invoke('export:pdf', options),
 
+  backups: {
+    isAvailable: true,
+    list: () => ipcRenderer.invoke('backup:list'),
+    create: (label) => ipcRenderer.invoke('backup:create', label),
+    restore: (id) => ipcRenderer.invoke('backup:restore', id),
+    remove: (id) => ipcRenderer.invoke('backup:remove', id),
+    reveal: () => ipcRenderer.invoke('backup:reveal')
+  },
+
   store: {
     isAvailable: true,
     list: (collection) => ipcRenderer.invoke('store:list', collection),

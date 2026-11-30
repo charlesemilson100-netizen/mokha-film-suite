@@ -22,6 +22,7 @@ import { GLOSSARY_DATA, LIBRARY_CATEGORIES, PROMPT_LIBRARY_DATA, getRandomWord }
 import { CHAIN_SCENE_PRESETS, DEFAULT_LOCATIONS, DEFAULT_MYSTYLE_PRESETS, DEFAULT_SHORTCUTS, DIRECTOR_STYLES, labelTooltips } from './data/presets';
 import { CINEMATIC_THEMES } from './data/themes';
 import { APP_VERSION } from './data/version';
+import { BRAND } from './data/brand';
 import { DeepBrain, FastBrain } from './engine/directorBrain';
 import { ImageBridge, VideoBridge } from './engine/llm';
 import { FightClub } from './components/fight/FightClub';
@@ -93,7 +94,7 @@ export default function App() {
           const [showOnboardingTour, setShowOnboardingTour] = React.useState(() => !localStorage.getItem('mokha_onboarding_done'));
           const [onboardingStep, setOnboardingStep] = React.useState(0);
           const ONBOARDING_STEPS = [
-              { title: `Welcome to MOKHA FILM Suite v${APP_VERSION}`, body: 'The professional AI director toolkit for building cinematic shot sequences, scenes, and full movie scripts — 100% offline.', icon: 'Clapperboard', highlight: null },
+              { title: `Welcome to MOKHA FILM Suite v${APP_VERSION}`, body: `Created by ${BRAND.owner}. The professional AI director toolkit for building cinematic shot sequences, scenes, and full movie scripts — 100% offline.`, icon: 'Clapperboard', highlight: null },
               { title: 'Build Your Shot', body: 'Use the left panel to set your shot type, lens, lighting, camera movement, and more. The prompt preview updates in real time.', icon: 'Camera', highlight: null },
               { title: 'Quick Shot Presets', body: 'Click any preset to instantly fill all visual parameters. Right-click a preset for more options like applying to all shots or saving as custom.', icon: 'Wand2', highlight: null },
               { title: 'Scene Manager', body: 'Organize shots into scenes on the right panel. Right-click any shot or scene for a full action menu — director styles, color tags, move, duplicate and more.', icon: 'Film', highlight: null },
@@ -220,6 +221,14 @@ export default function App() {
           useEffect(() => { localStorage.setItem('mokha_workspace', workspace); }, [workspace]);
 
           const [currentView, setCurrentView] = useState('dashboard');
+          const viewRootRef = useRef(null);
+          useEffect(() => {
+              const node = viewRootRef.current;
+              if (!node) return;
+              node.classList.remove('mokha-view-in');
+              void node.offsetWidth;
+              node.classList.add('mokha-view-in');
+          }, [currentView]);
           const [activeRoom, setActiveRoom] = useState(null); // { id, params }
           const activeRoomRef = useRef(null);
           activeRoomRef.current = activeRoom;
@@ -2749,7 +2758,10 @@ export default function App() {
                       {isSidebarOpen && (
                           <div className="flex items-center space-x-3 overflow-hidden ml-1">
                               <img src="logo.png" alt="MOKHA" className="w-8 h-8 object-contain shrink-0 drop-shadow-md" onError={(e) => { e.target.style.display = 'none'; }} />
-                              <span className="font-bold text-primary tracking-widest text-lg">MOKHA</span>
+                              <div className="flex flex-col leading-none">
+                                  <span className="font-bold text-primary tracking-widest text-lg">MOKHA</span>
+                                  <span className="text-[9px] font-semibold tracking-wider text-textMuted-light dark:text-textMuted-dark mt-1 whitespace-nowrap">{BRAND.byline}</span>
+                              </div>
                           </div>
                       )}
                       <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className={`p-2 rounded-lg bg-input-light dark:bg-input-dark text-textMuted-light dark:text-textMuted-dark hover:text-primary transition-colors border border-border-light dark:border-border-dark shadow-sm ${!isSidebarOpen ? 'mx-auto' : ''}`}>
@@ -3581,7 +3593,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
 
                       {/* Footer */}
                       <div className="absolute bottom-12 text-center" style={{color:'#2a2a2a', fontFamily:'ui-monospace,monospace', fontSize:'9px', letterSpacing:'0.3em'}}>
-                          MOKHA FILM SUITE v{APP_VERSION} · DESIGNED &amp; DEVELOPED BY CHARLES EMILSON · SENIOR FILMMAKER
+                          MOKHA FILM SUITE v{APP_VERSION} · DESIGNED &amp; DEVELOPED BY {BRAND.owner.toUpperCase()} · SENIOR FILMMAKER
                       </div>
                   </div>
               );
@@ -3602,13 +3614,14 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
               )}
                {!isFocusMode && <Sidebar />}
                <StoryboardPDF />
-               <div className="flex-1 flex flex-col h-full overflow-hidden p-4">
+               <div ref={viewRootRef} className="flex-1 flex flex-col h-full overflow-hidden p-4">
                {currentView === 'dashboard' ? (
                   <div className="max-w-6xl mx-auto space-y-8 w-full overflow-y-auto custom-scrollbar pr-2">
                       <header className="flex flex-col md:flex-row md:items-center justify-between space-y-4 md:space-y-0 pb-6 border-b border-border-light dark:border-border-dark">
                           <div>
                               <h1 className="text-2xl md:text-3xl font-bold text-primary">{t('dashboard')}</h1>
                               <p className="text-textMuted-light dark:text-textMuted-dark text-sm mt-1">{t('manageProjects')}</p>
+                              <p className="text-primary/80 text-[11px] font-semibold tracking-wide mt-1">{BRAND.app} v{APP_VERSION} · {BRAND.byline}</p>
                           </div>
                           <div className="flex items-center space-x-2 flex-wrap justify-end gap-y-2">
                               <input type="file" ref={fileInputRef} onChange={handleLoadProject} accept=".json,.RE" className="hidden" />
@@ -7689,7 +7702,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
 
                {/* App Version + Designer Credit */}
                <div className="fixed bottom-1 right-2 z-[100] pointer-events-none">
-                   <span className="text-[8px] font-mono text-textMuted-light dark:text-textMuted-dark opacity-25">v{APP_VERSION} · Designed by Charles Emilson</span>
+                   <span className="text-[8px] font-mono text-textMuted-light dark:text-textMuted-dark opacity-25">v{APP_VERSION} · Designed by {BRAND.owner}</span>
                </div>
                </div>
              </div>
