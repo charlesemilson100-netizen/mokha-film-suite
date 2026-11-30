@@ -12,10 +12,10 @@ export function Section({ title, children, right }) {
     );
 }
 
-export function Row({ label, children }) {
+export function Row({ label, children, compact }) {
     return (
         <label className="flex items-center gap-2 text-[11px] text-neutral-400">
-            <span className="w-20 shrink-0 truncate">{label}</span>
+            <span className={`${compact ? 'w-11' : 'w-20'} shrink-0 truncate`}>{label}</span>
             <div className="flex-1 min-w-0 flex items-center gap-1.5">{children}</div>
         </label>
     );
@@ -46,7 +46,7 @@ export function NumberField({ value, onChange, step = 1, min, max, suffix, preci
                 value={text}
                 onChange={(e) => { setText(e.target.value); if (e.target.value !== '' && !e.target.value.endsWith('.')) commit(e.target.value); }}
                 onBlur={() => setText(format(value))}
-                className={`${inputCls} ${suffix ? 'pr-7' : ''}`}
+                className={`${inputCls} ${suffix ? 'pr-6' : ''} [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
             />
             {suffix && <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] text-neutral-500 pointer-events-none">{suffix}</span>}
         </div>

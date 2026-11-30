@@ -53,7 +53,7 @@ function PageTab({ doc, onDoc, onApplyPreset, contentPageCount }) {
             <Section title="Margins">
                 <div className="grid grid-cols-2 gap-2">
                     {['top', 'bottom', 'left', 'right'].map(side => (
-                        <Row key={side} label={side[0].toUpperCase() + side.slice(1)}>
+                        <Row key={side} compact label={side[0].toUpperCase() + side.slice(1)}>
                             <NumberField value={page.margins[side]} min={0} max={100} step={0.5} onChange={(v) => setMargin(side, v)} suffix="mm" />
                         </Row>
                     ))}
