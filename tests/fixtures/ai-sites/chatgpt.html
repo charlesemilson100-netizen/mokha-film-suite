@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ChatGPT (fixture)</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #212121; color: #ececec; display: flex; flex-direction: column; height: 100vh; }
+  header { padding: 12px 20px; font-weight: 600; border-bottom: 1px solid #333; }
+  main { flex: 1; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; max-width: 760px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+  [data-message-author-role="user"] { align-self: flex-end; background: #303030; padding: 10px 14px; border-radius: 18px; max-width: 80%; white-space: pre-wrap; }
+  [data-message-author-role="assistant"] { line-height: 1.5; }
+  form { max-width: 760px; width: calc(100% - 40px); margin: 0 auto 20px; background: #303030; border-radius: 26px; padding: 12px 14px; display: flex; gap: 10px; align-items: flex-end; }
+  #prompt-textarea { flex: 1; min-height: 24px; max-height: 200px; overflow: auto; outline: none; white-space: pre-wrap; }
+  #prompt-textarea:empty::before { content: 'Ask anything'; color: #8e8e8e; }
+  button { width: 36px; height: 36px; border-radius: 50%; border: 0; background: #fff; color: #000; font-weight: 700; cursor: pointer; }
+  button:disabled { background: #676767; cursor: default; }
+</style>
+</head>
+<body>
+<header>ChatGPT</header>
+<main id="thread">
+  <article><div data-message-author-role="assistant"><div class="markdown prose"><p>Earlier answer.</p></div></div></article>
+</main>
+<form id="composer" onsubmit="return false">
+  <div id="prompt-textarea" class="ProseMirror" contenteditable="true" role="textbox" aria-label="Message ChatGPT"></div>
+  <button id="composer-submit-button" data-testid="send-button" aria-label="Send prompt" type="button" disabled>&uarr;</button>
+</form>
+<script>
+  const input = document.getElementById('prompt-textarea');
+  const send = document.getElementById('composer-submit-button');
+  const thread = document.getElementById('thread');
+  const sync = () => { send.disabled = !input.innerText.trim(); };
+  input.addEventListener('input', sync);
+  const submit = () => {
+    const text = input.innerText.trim();
+    if (!text) return;
+    const user = document.createElement('article');
+    user.innerHTML = '<div data-message-author-role="user"></div>';
+    user.firstChild.textContent = text;
+    thread.appendChild(user);
+    input.innerHTML = '';
+    sync();
+    setTimeout(() => {
+      const reply = document.createElement('article');
+      reply.innerHTML = '<div data-message-author-role="assistant"><div class="markdown prose"><p></p></div></div>';
+      reply.querySelector('p').textContent = 'INT. NEON ALLEY - NIGHT\n\nRain hammers the asphalt. ' + text.split('\n')[0].slice(0, 80);
+      thread.appendChild(reply);
+      thread.scrollTop = thread.scrollHeight;
+    }, 700);
+  };
+  send.addEventListener('click', submit);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
+</script>
+</body>
+</html>

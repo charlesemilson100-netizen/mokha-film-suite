@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gemini (fixture)</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #131314; color: #e3e3e3; display: flex; flex-direction: column; height: 100vh; }
+  main { flex: 1; overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  .input-area { margin: 0 20px 20px; background: #1e1f20; border-radius: 24px; padding: 12px 16px; display: flex; gap: 10px; }
+  rich-textarea { display: block; flex: 1; }
+  .ql-editor { outline: none; min-height: 24px; white-space: pre-wrap; }
+  .send-button { border: 0; border-radius: 50%; width: 36px; height: 36px; cursor: pointer; }
+</style>
+</head>
+<body>
+<main id="chat">
+  <user-query>First question</user-query>
+  <model-response><message-content><div class="markdown">First answer.</div></message-content></model-response>
+  <user-query>Second question</user-query>
+  <model-response><message-content><div class="markdown">Second answer, the latest one.</div></message-content></model-response>
+</main>
+<div class="input-area">
+  <rich-textarea><div class="ql-editor textarea" contenteditable="true" role="textbox" aria-label="Enter a prompt here"><p><br></p></div></rich-textarea>
+  <button class="send-button" aria-label="Send message">&gt;</button>
+</div>
+<script>
+  const editor = document.querySelector('.ql-editor');
+  document.querySelector('.send-button').addEventListener('click', () => {
+    const text = editor.innerText.trim();
+    if (!text) return;
+    const q = document.createElement('user-query');
+    q.textContent = text;
+    document.getElementById('chat').appendChild(q);
+    editor.innerHTML = '<p><br></p>';
+    setTimeout(() => {
+      const r = document.createElement('model-response');
+      r.innerHTML = '<message-content><div class="markdown"></div></message-content>';
+      r.querySelector('.markdown').textContent = 'Gemini says: ' + text.slice(0, 80);
+      document.getElementById('chat').appendChild(r);
+    }, 500);
+  });
+</script>
+</body>
+</html>
