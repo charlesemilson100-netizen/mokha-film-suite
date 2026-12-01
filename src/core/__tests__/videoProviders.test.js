@@ -9,6 +9,7 @@ import {
     unregisterVideoProvider,
     waitForJob
 } from '../videoProviders';
+import '../cinema/providers';
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 const noSleep = () => flush();
@@ -82,9 +83,9 @@ test('the Runway adapter calls VideoBridge with mapped options and the saved key
 });
 
 test('a provider without a key fails with a helpful message', async () => {
-    const kling = getVideoProvider('kling');
-    expect(kling.isConfigured({})).toBe(false);
-    const { jobId } = await kling.generate('x', [], { settings: {} });
-    const final = await waitForJob(kling, jobId, { sleep: noSleep });
-    expect(final.error).toMatch(/No Kling API key/);
+    const pika = getVideoProvider('pika');
+    expect(pika.isConfigured({})).toBe(false);
+    const { jobId } = await pika.generate('x', [], { settings: {} });
+    const final = await waitForJob(pika, jobId, { sleep: noSleep });
+    expect(final.error).toMatch(/No Pika API key/);
 });

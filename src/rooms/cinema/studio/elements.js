@@ -43,13 +43,13 @@ export function normalizeElements(list) {
 
 export const elementStore = createPersistedStore(ELEMENTS_KEY, { fallback: () => [], normalize: (v) => normalizeElements(v === undefined ? [] : v) });
 
-export function makeElement(elements, { type = 'character', name, description = '', files = [], url = '', source = 'manual', libraryId = null }) {
+export function makeElement(elements, { type = 'character', name, handle = '', description = '', files = [], url = '', source = 'manual', libraryId = null }) {
     const cleanName = String(name || '').trim() || elementType(type).label;
     return {
         id: newId(),
         type,
         name: cleanName,
-        handle: uniqueHandle(cleanName, elements.map((e) => e.handle)),
+        handle: uniqueHandle(handle ? slugHandle(handle) : cleanName, elements.map((e) => e.handle)),
         description,
         files,
         url,

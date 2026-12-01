@@ -6329,6 +6329,8 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        compileShotPrompt: getFinalPromptText,
                        confirm: appConfirm,
                        globalCharacters,
+                       globalLocations,
+                       globalVoiceStyles,
                        sendTextToAI,
                        aiTargets: AI_TARGETS,
                        openStudioBrowser,

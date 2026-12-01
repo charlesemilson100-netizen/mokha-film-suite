@@ -65,7 +65,11 @@ export function compileStudioPrompt({ text, elements = [], settings, model, dial
 
     if (!source) warnings.push('Write a prompt first.');
 
-    const allRefs = mentioned.flatMap(referencesFor);
+    const allRefs = mentioned.flatMap(referencesFor).filter((ref) => {
+        if (ref.kind !== 'video' || ref.url) return true;
+        warnings.push(`${ref.name}: video files cannot be uploaded to providers. Add a public link to the video in the element, otherwise it is left out.`);
+        return false;
+    });
     const audioWanted = settings.audio !== false;
     const dialogue = dialogueLines(dialogues);
 
