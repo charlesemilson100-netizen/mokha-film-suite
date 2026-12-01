@@ -35,6 +35,17 @@ test('a render still running when the app closed is marked failed on load', () =
   expect(b.status).toBe(JOB_STATUS.SUCCEEDED);
 });
 
+test('a resumable render with a job id keeps running after a restart', () => {
+  const storage = memoryStorage();
+  storage.setItem(RENDER_HISTORY_KEY, JSON.stringify([
+    { id: 'a', status: JOB_STATUS.RUNNING, resumable: true, jobId: 'seedance~abc', createdAt: 1 },
+    { id: 'b', status: JOB_STATUS.RUNNING, resumable: true, createdAt: 2 }
+  ]));
+  const [a, b] = loadRenders(storage, 999);
+  expect(a.status).toBe(JOB_STATUS.RUNNING);
+  expect(b.status).toBe(JOB_STATUS.FAILED);
+});
+
 test('corrupt or missing history loads as an empty list', () => {
   const storage = memoryStorage();
   storage.setItem(RENDER_HISTORY_KEY, '{not json');

@@ -35,7 +35,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   cinema: {
     isAvailable: true,
-    saveClip: (url) => ipcRenderer.invoke('cinema:save-clip', url)
+    saveClip: (input) => ipcRenderer.invoke('cinema:save-clip', input),
+    request: (spec) => ipcRenderer.invoke('cinema:request', spec)
   },
 
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),

@@ -121,16 +121,6 @@ bridgeProvider({
 });
 
 bridgeProvider({
-    id: 'kling',
-    label: 'Kling',
-    description: 'Kling v1 text to video',
-    keyUrl: 'https://klingai.com/',
-    capabilities: { durations: [5, 10], ratios: ['16:9', '9:16', '1:1'] },
-    call: (prompt, key, opts) => VideoBridge.generateKling(prompt, key, opts),
-    mapOpts: (o) => ({ ...o, duration: o.duration || 5, ratio: o.ratio || '16:9' })
-});
-
-bridgeProvider({
     id: 'pika',
     label: 'Pika',
     description: 'Pika text to video',

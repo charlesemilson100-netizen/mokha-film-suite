@@ -4,12 +4,14 @@ export const RENDER_HISTORY_KEY = 'mokha_cinema_renders';
 export const MAX_RENDER_HISTORY = 40;
 const INTERRUPTED_MESSAGE = 'Interrupted: the app closed before this clip finished.';
 
-// Renders that were still in flight when the app closed can never finish, so they are marked failed.
+// Renders that were still in flight when the app closed are picked up again when
+// the provider kept the job on its side (resumable); anything else can never
+// finish, so it is marked failed.
 export function normalizeRenders(list, now = Date.now()) {
     if (!Array.isArray(list)) return [];
     return list
         .filter(job => job && typeof job.id === 'string')
-        .map(job => (isFinished(job.status)
+        .map(job => (isFinished(job.status) || (job.resumable && job.jobId)
             ? job
             : { ...job, status: JOB_STATUS.FAILED, error: job.error || INTERRUPTED_MESSAGE, finishedAt: job.finishedAt || now }))
         .slice(0, MAX_RENDER_HISTORY);
