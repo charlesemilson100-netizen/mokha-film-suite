@@ -6,7 +6,7 @@ const fsp = fs.promises;
 
 const COLLECTIONS = new Set(['projects', 'storyProjects', 'documents']);
 const ORDER_FILE = '_order.json';
-const ASSET_ID_RE = /^[a-f0-9]{40}\.(png|jpe?g|gif|webp|svg|bmp|avif)$/;
+const ASSET_ID_RE = /^[a-f0-9]{40}\.(png|jpe?g|gif|webp|svg|bmp|avif|mp4|webm|mov)$/;
 const MIME_EXT = {
   'image/png': 'png',
   'image/jpeg': 'jpg',
@@ -15,7 +15,10 @@ const MIME_EXT = {
   'image/webp': 'webp',
   'image/svg+xml': 'svg',
   'image/bmp': 'bmp',
-  'image/avif': 'avif'
+  'image/avif': 'avif',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/quicktime': 'mov'
 };
 
 // Reversible, collision-free mapping from arbitrary ids (strings or numbers) to file names.

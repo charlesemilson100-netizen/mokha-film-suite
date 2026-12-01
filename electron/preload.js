@@ -33,6 +33,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     url: (assetId) => `mokha-asset://asset/${encodeURIComponent(assetId)}`
   },
 
+  cinema: {
+    isAvailable: true,
+    saveClip: (url) => ipcRenderer.invoke('cinema:save-clip', url)
+  },
+
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
   getPlatform: () => process.platform,
   getArch: () => process.arch,

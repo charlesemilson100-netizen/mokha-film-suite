@@ -8,6 +8,7 @@ const { createStore, registerStoreIpc } = require('./store');
 const { createBackupManager, registerBackupIpc } = require('./backups');
 const brand = require('./brand');
 const { registerFileIpc } = require('./files');
+const { registerClipIpc } = require('./clipDownload');
 const { createBrowserBridge, registerBrowserBridgeIpc } = require('./browserBridge');
 const { siteForUrl } = require('./aiSites');
 
@@ -321,6 +322,7 @@ function createWindow() {
 function initProjectStore() {
   projectStore = createStore(path.join(app.getPath('userData'), 'library'));
   registerStoreIpc(ipcMain, projectStore);
+  registerClipIpc(ipcMain, projectStore);
   backupManager = createBackupManager({
     rootDir: projectStore.rootDir,
     backupsDir: path.join(app.getPath('userData'), 'backups')
