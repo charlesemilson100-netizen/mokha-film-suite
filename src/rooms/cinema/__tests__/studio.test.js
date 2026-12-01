@@ -142,6 +142,13 @@ describe('compile', () => {
         expect(out.references.map((r) => r.assetId)).toEqual(['mara.png', 'alley.png']);
     });
 
+    test('Seedance keeps an audio file reference that has not been loaded yet', () => {
+        const { elements } = setup();
+        const out = compileStudioPrompt({ text: '@Mara with @Theme', elements, settings: defaultSettings(), model: SEEDANCE_MODELS[0] });
+        expect(out.references.map((r) => r.kind)).toEqual(['image', 'audio']);
+        expect(out.prompt).toMatch(/Audio 1 = Theme/);
+    });
+
     test('unknown tags and empty elements are warned about', () => {
         const c = cast();
         c.add({ type: 'character', name: 'Bare' });

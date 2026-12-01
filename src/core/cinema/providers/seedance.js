@@ -28,7 +28,10 @@ function constrain(request) {
             notes.push(`Seedance needs a public link for video references, "${ref.name || 'video'}" was left out.`);
             return false;
         }
-        if (ref.kind === 'audio' && !ref.base64 && !isHttpUrl(ref.url)) return false;
+        if (ref.kind === 'audio' && !ref.base64 && !ref.assetId && !isHttpUrl(ref.url)) {
+            notes.push(`Seedance could not read the audio "${ref.name || 'audio'}", so it was left out.`);
+            return false;
+        }
         return true;
     });
     const hasVisual = sendable.some((r) => r.kind === 'image' || r.kind === 'video');
