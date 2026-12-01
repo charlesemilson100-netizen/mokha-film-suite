@@ -115,7 +115,7 @@ export default function CinemaRoom({ params = {}, onClose, context = {} }) {
         if (!provider || !configured) { setConnectOpen(provider ? provider.id : null); return; }
         const usable = shots.filter((s) => (s.override || s.subject || s.editorPrompt));
         if (!usable.length) { toast('This project has no shots with a description yet.', 'warning'); return; }
-        const ok = context.confirm ? await context.confirm(`Render ${usable.length} shot${usable.length === 1 ? '' : 's'} with ${provider.label}? Each clip is billed by your provider.`) : true;
+        const ok = context.confirm ? await context.confirm(`Render ${usable.length} shot${usable.length === 1 ? '' : 's'} with ${provider.label}? Each clip is billed by your provider.`, { confirmLabel: 'Start rendering', confirmClass: 'bg-rose-500 hover:bg-rose-400 text-white' }) : true;
         if (!ok) return;
         usable.forEach((shot) => {
             const patch = settingsFromShot(shot, settings, { autoTag: settings.autoTag ? autoTag : null, elements });

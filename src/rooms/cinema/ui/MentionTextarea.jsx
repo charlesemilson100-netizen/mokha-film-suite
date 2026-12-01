@@ -1,4 +1,4 @@
-import React, { forwardRef, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../../components/ui/Icon';
 import { activeMention, filterElements, findMentions, insertMention } from '../studio/mentions';
 import { elementType } from '../studio/elements';
@@ -39,6 +39,17 @@ const MentionTextarea = forwardRef(function MentionTextarea({ value, onChange, e
     const [caret, setCaret] = useState(0);
     const [picked, setPicked] = useState(0);
     const [dismissed, setDismissed] = useState(null);
+    const pendingCaret = useRef(null);
+
+    // Put the caret back before the next keystroke lands, even when typing fast.
+    useLayoutEffect(() => {
+        if (pendingCaret.current == null || !area.current) return;
+        const pos = pendingCaret.current;
+        pendingCaret.current = null;
+        area.current.focus();
+        area.current.setSelectionRange(pos, pos);
+        setCaret(pos);
+    }, [value]);
 
     const mention = activeMention(value, caret);
     const options = useMemo(() => (mention ? filterElements(elements, mention.query).slice(0, 8) : []), [mention, elements]);
@@ -51,9 +62,8 @@ const MentionTextarea = forwardRef(function MentionTextarea({ value, onChange, e
             const end = el ? el.selectionEnd : value.length;
             const lead = start > 0 && !/\s/.test(value[start - 1]) ? ' ' : '';
             const next = `${value.slice(0, start)}${lead}${text} ${value.slice(end)}`;
+            pendingCaret.current = start + lead.length + text.length + 1;
             onChange(next);
-            const pos = start + lead.length + text.length + 1;
-            requestAnimationFrame(() => { if (area.current) { area.current.focus(); area.current.setSelectionRange(pos, pos); setCaret(pos); } });
         },
         focus: () => area.current && area.current.focus()
     }));
@@ -61,9 +71,9 @@ const MentionTextarea = forwardRef(function MentionTextarea({ value, onChange, e
     const choose = (element) => {
         if (!mention) return;
         const out = insertMention(value, mention, element.handle);
+        pendingCaret.current = out.caret;
         onChange(out.text);
         setPicked(0);
-        requestAnimationFrame(() => { if (area.current) { area.current.focus(); area.current.setSelectionRange(out.caret, out.caret); setCaret(out.caret); } });
     };
 
     const onKeyDown = (e) => {

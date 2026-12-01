@@ -96,7 +96,7 @@ export function OutputSection({ settings, model }) {
         patchSettings({ negativePrompt: [...current, word].join(', ') });
     };
     return (
-        <Section title="Output" icon="Sliders" id="output" defaultOpen={false}>
+        <Section title="Output" icon="Sliders" id="output">
             <Field label="Variations" hint="Make several clips from one click. Each one costs the same as a single clip.">
                 <div className="flex gap-1.5">
                     {[1, 2, 3, 4].map((n) => (

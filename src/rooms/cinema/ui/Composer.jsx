@@ -12,6 +12,7 @@ export default function Composer({ settings, elements, compiled, model, provider
     const [showPrompt, setShowPrompt] = useState(false);
     const frames = caps.startFrame || caps.endFrame;
     const count = settings.variations;
+    const warnings = settings.prompt.trim() ? compiled.warnings : compiled.warnings.filter((w) => w !== 'Write a prompt first.');
 
     return (
         <div className="flex flex-col gap-3 p-4" data-testid="composer">
@@ -49,9 +50,9 @@ export default function Composer({ settings, elements, compiled, model, provider
                 </div>
             )}
 
-            {(compiled.warnings.length > 0 || compiled.notes.length > 0) && (
+            {(warnings.length > 0 || compiled.notes.length > 0) && (
                 <ul className="flex flex-col gap-1" data-testid="studio-notes">
-                    {compiled.warnings.map((w, i) => <li key={`w${i}`} className="flex gap-2 text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1.5"><Icon name="AlertTriangle" size={12} className="mt-0.5 shrink-0" />{w}</li>)}
+                    {warnings.map((w, i) => <li key={`w${i}`} className="flex gap-2 text-[11px] text-amber-200 bg-amber-500/10 border border-amber-500/20 rounded-lg px-2.5 py-1.5"><Icon name="AlertTriangle" size={12} className="mt-0.5 shrink-0" />{w}</li>)}
                     {compiled.notes.map((n, i) => <li key={`n${i}`} className="flex gap-2 text-[11px] text-sky-200 bg-sky-500/10 border border-sky-500/20 rounded-lg px-2.5 py-1.5"><Icon name="Info" size={12} className="mt-0.5 shrink-0" />{n}</li>)}
                 </ul>
             )}
