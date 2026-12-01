@@ -1,8 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Icon } from '../../components/ui/Icon';
 import { BRAND } from '../../data/brand';
 import { VideoBridge } from '../../engine/llm';
 import { getVideoProvider, isFinished, JOB_STATUS, listVideoProviders, waitForJob } from '../../core/videoProviders';
+import { projectStore } from '../../core/projectStore';
+import { clipSource, getRenders, subscribeRenders, updateRenders } from './renderHistory';
 
 const STATUS_STYLE = {
     [JOB_STATUS.QUEUED]: 'text-neutral-400 bg-white/5',
@@ -38,10 +40,8 @@ export default function CinemaRoom({ params = {}, onClose, context = {} }) {
     const [prompt, setPrompt] = useState(params.prompt || '');
     const [duration, setDuration] = useState(() => (provider ? provider.capabilities.durations[0] : 5));
     const [ratio, setRatio] = useState(settings.ratio || '16:9');
-    const [jobs, setJobs] = useState([]);
+    const jobs = useSyncExternalStore(subscribeRenders, getRenders, getRenders);
     const [, setTick] = useState(0);
-    const mounted = useRef(true);
-    useEffect(() => () => { mounted.current = false; }, []);
 
     const project = (context.projects || []).find(p => p.id === (params.projectId || context.activeProjectId));
     const shots = useMemo(() => shotsOf(project, context.compileShotPrompt), [project, context.compileShotPrompt]);
@@ -61,7 +61,8 @@ export default function CinemaRoom({ params = {}, onClose, context = {} }) {
     }, [running]);
 
     const toast = (msg, type) => context.addToast && context.addToast(msg, type);
-    const updateJob = (id, patch) => { if (mounted.current) setJobs(list => list.map(j => (j.id === id ? { ...j, ...patch } : j))); };
+    const updateJob = (id, patch) => updateRenders(list => list.map(j => (j.id === id ? { ...j, ...patch } : j)));
+    const removeJob = (id) => updateRenders(list => list.filter(j => j.id !== id));
 
     const generate = async () => {
         const text = prompt.trim();
@@ -71,12 +72,20 @@ export default function CinemaRoom({ params = {}, onClose, context = {} }) {
             return;
         }
         const id = `job-${Date.now()}`;
-        setJobs(list => [{ id, providerId: provider.id, providerLabel: provider.label, prompt: text, duration, ratio, status: JOB_STATUS.QUEUED, createdAt: Date.now() }, ...list]);
+        updateRenders(list => [{ id, providerId: provider.id, providerLabel: provider.label, prompt: text, duration, ratio, status: JOB_STATUS.QUEUED, createdAt: Date.now() }, ...list]);
         try {
             const { jobId, status } = await provider.generate(text, [], { duration, ratio, settings });
             updateJob(id, { jobId, status });
             const final = await waitForJob(provider, jobId, { onUpdate: (state) => updateJob(id, { status: state.status, progress: state.progress }) });
-            updateJob(id, { status: final.status, url: final.url || null, error: final.error || null, finishedAt: Date.now() });
+            let assetId = null;
+            if (final.status === JOB_STATUS.SUCCEEDED && final.url && window.electronAPI?.cinema?.isAvailable) {
+                try {
+                    ({ assetId } = await window.electronAPI.cinema.saveClip(final.url));
+                } catch (saveError) {
+                    toast(`Clip ready, but it could not be saved to the app: ${saveError.message || saveError}`, 'warning');
+                }
+            }
+            updateJob(id, { status: final.status, url: final.url || null, assetId, error: final.error || null, finishedAt: Date.now() });
             if (final.status === JOB_STATUS.SUCCEEDED) toast(`${provider.label} video ready ✓`, 'success');
             else toast(final.error || `${provider.label} generation failed`, 'error');
         } catch (error) {
@@ -164,8 +173,8 @@ export default function CinemaRoom({ params = {}, onClose, context = {} }) {
                                 {jobs.map(job => (
                                     <div key={job.id} className="rounded-xl border border-white/10 bg-[#121620] overflow-hidden flex flex-col">
                                         <div className="aspect-video bg-black flex items-center justify-center">
-                                            {job.url
-                                                ? <video src={job.url} controls className="w-full h-full object-contain" />
+                                            {clipSource(job, projectStore.assetUrlSync)
+                                                ? <video src={clipSource(job, projectStore.assetUrlSync)} controls className="w-full h-full object-contain" />
                                                 : job.status === JOB_STATUS.FAILED
                                                     ? <Icon name="AlertTriangle" size={22} className="text-red-400" />
                                                     : <Icon name="Timer" size={22} className="text-amber-400 animate-spin" />}
@@ -177,6 +186,9 @@ export default function CinemaRoom({ params = {}, onClose, context = {} }) {
                                             </div>
                                             <div className="text-xs text-neutral-300 line-clamp-2">{job.prompt}</div>
                                             {job.error && <div className="text-[11px] text-red-400">{job.error}</div>}
+                                            {isFinished(job.status) && (
+                                                <button onClick={() => removeJob(job.id)} className="self-end text-[10px] font-bold text-neutral-500 hover:text-red-400">Remove</button>
+                                            )}
                                         </div>
                                     </div>
                                 ))}
