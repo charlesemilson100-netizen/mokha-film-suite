@@ -372,7 +372,7 @@ Please generate detailed storyboard descriptions for each shot, including camera
                     };
                     
                     // Generate PDF
-                    return html2pdf().set(options).from(htmlContent).save();
+                    return window.html2pdf().set(options).from(htmlContent).save();
                 } catch (e) {
                     console.error('PDF generation failed:', e);
                     return this._fallbackToTXT(projectData);

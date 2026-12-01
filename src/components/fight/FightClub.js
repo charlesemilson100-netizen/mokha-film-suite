@@ -171,7 +171,7 @@ export const FightClub = ({ onClose, onApply, onUpdateShot, incoming, editorShot
         event.stopPropagation();
         setMenu({ x: event.clientX, y: event.clientY, items });
     };
-    const useStyle = (item) => patch({ styleId: item.id, strikeId: (FIGHT_STRIKES[item.id] || [])[0]?.id, range: FIGHT_STYLE_RANGE[item.id] || 'punching' });
+    const chooseStyle = (item) => patch({ styleId: item.id, strikeId: (FIGHT_STRIKES[item.id] || [])[0]?.id, range: FIGHT_STYLE_RANGE[item.id] || 'punching' });
     const bringEditor = () => {
         if (!editorShot?.shot) return;
         const imported = draftFromEditorShot(editorShot.shot, editorShot);
@@ -224,8 +224,8 @@ export const FightClub = ({ onClose, onApply, onUpdateShot, incoming, editorShot
                                 const look = STYLE_LOOK[item.id] || STYLE_LOOK.hand;
                                 const selected = draft.styleId === item.id;
                                 return (
-                                    <button key={item.id} onClick={() => useStyle(item)} onDoubleClick={() => patch({ styleId: item.id, strikeId: (FIGHT_STRIKES[item.id] || [])[0]?.id, range: FIGHT_STYLE_RANGE[item.id] || 'punching', projectName: draft.projectName === 'New fight' ? `${item.name} fight` : draft.projectName })} onContextMenu={(event) => openMenu(event, [
-                                        { label: 'Use this style', icon: 'Check', run: () => useStyle(item) },
+                                    <button key={item.id} onClick={() => chooseStyle(item)} onDoubleClick={() => patch({ styleId: item.id, strikeId: (FIGHT_STRIKES[item.id] || [])[0]?.id, range: FIGHT_STYLE_RANGE[item.id] || 'punching', projectName: draft.projectName === 'New fight' ? `${item.name} fight` : draft.projectName })} onContextMenu={(event) => openMenu(event, [
+                                        { label: 'Use this style', icon: 'Check', run: () => chooseStyle(item) },
                                         { label: 'Name the fight after it', icon: 'Edit', run: () => patch({ styleId: item.id, strikeId: (FIGHT_STRIKES[item.id] || [])[0]?.id, projectName: `${item.name} fight` }) },
                                         { label: 'Copy its secret', icon: 'Copy', run: () => navigator.clipboard.writeText(item.sauce) }
                                     ])} className={`text-left rounded-xl border ${press} hover:border-primary/60 ${selected ? 'border-primary bg-primary/15 shadow-[0_0_0_1px_rgba(234,179,8,0.35)]' : 'border-border-light dark:border-border-dark'}`}>

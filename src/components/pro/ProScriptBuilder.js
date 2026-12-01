@@ -1575,7 +1575,7 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                             break;
                         case 'pdf':
                             const html = formatForPDF(project);
-                            html2pdf()
+                            window.html2pdf()
                                 .from(html)
                                 .set({
                                     margin: 10,
@@ -4296,10 +4296,7 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                             setGlobalCharacters: (updater) => {
                                                 // Update characters in blueprint
                                                 const newCharacters = typeof updater === 'function' ? updater(blueprint?.characters || []) : updater;
-                                                setBlueprint(prev => ({
-                                                    ...prev,
-                                                    characters: newCharacters
-                                                }));
+                                                setBlueprintCharacters(newCharacters);
                                             }
                                         }}
                                         selectedShotId={selectedShotId}

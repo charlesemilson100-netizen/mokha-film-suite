@@ -1481,8 +1481,9 @@ export default function App() {
                   _chainDelta: false, _isChainShot1: true
               };
           };
-          const handleChainAddShot = () => {
-              if (!subject.trim()) return;
+          const handleChainAddShot = (overrideSubject) => {
+              const chainSubject = typeof overrideSubject === 'string' ? overrideSubject : subject;
+              if (!chainSubject.trim()) return;
               const mergedSel = { ...selections };
 
               // Inherit all chain base params — only if not already set by user on this shot
@@ -1500,11 +1501,11 @@ export default function App() {
                   if (chainBase.subject) fullSubject += chainBase.subject + '. ';
                   if (chainBase.locationDesc) fullSubject += 'Location: ' + chainBase.locationDesc + '. ';
                   else if (chainBase.location) fullSubject += 'Location: ' + chainBase.location + '. ';
-                  fullSubject += subject;
+                  fullSubject += chainSubject;
               } else {
                   // SUBSEQUENT shots: ONLY the action the user typed — no character name, no location
                   // The AI model already has context from Shot 1
-                  fullSubject = subject;
+                  fullSubject = chainSubject;
               }
 
               const shotData = {
@@ -6269,7 +6270,13 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        setSubject, setSelections, setCurrentView,
                        setShowStoryEngineModal, setShowPromptLibraryModal,
                        storyData, setStoryData,
-                       subject,
+                       subject, selections, shots, videoPlatform, chainMode,
+                       setChainMode, setChainBase, buildChainShot1, handleChainAddShot, loadSequenceTemplate,
+                       setShotifyMode, setContinuityLocks, updateActiveShots, toggleShotLock, colorTagShot,
+                       setFrFind, setFrReplace, setFrScope, SEQUENCE_TEMPLATES,
+                       setShowChainModal, setShowRhythm, setShowGenreDNA, setShowFindReplace,
+                       setShowSettings, setShowSequenceTemplates, setShowContinuityLock,
+                       setShowApiSettingsModal, openCtxMenu,
                        saveToHistory,
                        editingIndex,
                        handleCreateProject: () => {

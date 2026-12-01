@@ -1,6 +1,6 @@
 {
   "name": "mokha-film-suite",
-  "version": "7.0.0",
+  "version": "7.0.1",
   "description": "MOKHA FILM Suite - Professional AI Film Prompt Builder",
   "main": "electron/main.js",
   "homepage": "./",
