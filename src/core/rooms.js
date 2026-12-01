@@ -37,8 +37,8 @@ registerRoom({
     label: 'Cinema Room',
     icon: 'Clapperboard',
     accent: 'text-rose-500',
-    status: 'preview',
-    description: 'Video generation workspace. Connect AI video providers here.',
+    status: 'ready',
+    description: 'Write @-tagged prompts, set the camera and render clips with Seedance, Veo, Kling or your own API.',
     component: lazy(() => import('../rooms/cinema/CinemaRoom'))
 });
 
