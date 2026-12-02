@@ -46,6 +46,7 @@ import {
     setCharacterColor,
     setLocationColor,
 } from './core/scriptStyles';
+import { cropAvatarFile } from './core/avatarCrop';
 
 export default function App() {
           const addToast = useToast();
@@ -5057,7 +5058,28 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                    ) : (
                                        globalCharacters.map(char => (
                                            <div key={char.id} className="flex flex-col gap-2 bg-input-light dark:bg-input-dark p-3 rounded-xl border border-border-light dark:border-border-dark shadow-sm group relative">
-                                               <div className="flex items-center justify-between pr-6">
+                                               <div className="flex items-center justify-between pr-6 gap-2">
+                                                   <label className="relative w-10 h-10 shrink-0 cursor-pointer" title="Square avatar">
+                                                       {char.avatar
+                                                           ? <img src={char.avatar} alt="" className="w-10 h-10 rounded-lg object-cover border border-border-light dark:border-border-dark" />
+                                                           : <span className="w-10 h-10 rounded-lg flex items-center justify-center text-xs font-black text-black border border-border-light dark:border-border-dark" style={{ background: char.color || colorForCharacter(char.name) || paletteColorForName(char.name) }}>{String(char.name || '?').slice(0, 1).toUpperCase()}</span>}
+                                                       <input
+                                                           type="file"
+                                                           accept="image/*"
+                                                           className="hidden"
+                                                           onChange={async (e) => {
+                                                               const file = e.target.files?.[0];
+                                                               e.target.value = '';
+                                                               if (!file) return;
+                                                               try {
+                                                                   const dataUrl = await cropAvatarFile(file);
+                                                                   updateGlobalCharacter(char.id, 'avatar', dataUrl);
+                                                               } catch (err) {
+                                                                   addToast(err.message || 'Could not crop avatar', 'error');
+                                                               }
+                                                           }}
+                                                       />
+                                                   </label>
                                                    <input type="color" title="Script color" value={char.color || colorForCharacter(char.name) || paletteColorForName(char.name)} onChange={e => updateGlobalCharacter(char.id, 'color', e.target.value)} className="w-7 h-7 rounded border border-border-light dark:border-border-dark bg-transparent cursor-pointer shrink-0" />
                                                    <input value={char.name} onChange={e => updateGlobalCharacter(char.id, 'name', e.target.value)} className="w-1/2 bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-accent text-textMain-light dark:text-textMain-dark p-1 text-sm font-bold outline-none" placeholder="Name"/>
                                                    <input value={char.role} onChange={e => updateGlobalCharacter(char.id, 'role', e.target.value)} className="w-1/2 bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-accent text-textMuted-light dark:text-textMuted-dark p-1 text-sm outline-none ml-2" placeholder="Role"/>
@@ -6401,7 +6423,9 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        compileShotPrompt: getFinalPromptText,
                        confirm: appConfirm,
                        globalCharacters,
+                       setGlobalCharacters,
                        globalLocations,
+                       setGlobalLocations,
                        globalVoiceStyles,
                        sendTextToAI,
                        aiTargets: AI_TARGETS,

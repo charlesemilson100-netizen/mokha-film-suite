@@ -18,10 +18,12 @@ import { EXPORT_FORMATS, exportDocument } from './render';
 import { BlockMenu } from './BlockMenu';
 import { EmojiPicker } from './EmojiPicker';
 import { StudioGuide } from './StudioGuide';
+import { CastPanel } from './CastPanel';
 import { AI_TARGETS, getAiTarget, loadAiTemplates } from '../../core/aiBridge';
 import { resolveBrowserInsert } from './browserInsert';
 import { applyLook, captureLook, documentStats, fitZoom, getDefaultAuthor, loadLooks, saveLooks, setDefaultAuthor, withCreditFooter } from './looks';
-import { useScriptStyles } from '../../core/scriptStyles';
+import { useScriptStyles, paletteColorForName, setCharacterColor, setLocationColor } from '../../core/scriptStyles';
+import { swapInExportDoc, swapInProScript, swapInShotsProject } from '../../core/roleSwap';
 
 const BASE_SCALE = 96 / 25.4;
 const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -44,6 +46,8 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
     contextRef.current = context;
     const toast = useCallback((msg, type = 'info') => { if (contextRef.current.addToast) contextRef.current.addToast(msg, type); }, []);
     const adapterCtx = useMemo(() => ({ compileShotPrompt: (shot) => (contextRef.current.compileShotPrompt ? contextRef.current.compileShotPrompt(shot) : shot.subject) }), []);
+    const globalCharacters = context.globalCharacters || [];
+    const globalLocations = context.globalLocations || [];
 
     const history = useDocHistory(null);
     const { doc, commit, replace, reset } = history;
@@ -359,6 +363,84 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
     const reorderBlocks = useCallback((from, to) => {
         commit(d => ({ ...d, blocks: moveBlock(d.blocks, from, to) }));
     }, [commit]);
+
+    const createLibraryCharacter = useCallback((draft) => {
+        const setChars = contextRef.current.setGlobalCharacters;
+        if (!setChars) {
+            toast('Character library is not available here', 'warning');
+            return;
+        }
+        const name = String(draft.name || '').trim();
+        if (!name) return;
+        const color = draft.color || paletteColorForName(name);
+        setChars((prev) => {
+            if (prev.some((c) => String(c.name).toLowerCase() === name.toLowerCase())) return prev;
+            return [...prev, { id: `char_${Date.now()}`, name, role: draft.role || '', appearance: draft.appearance || '', color, avatar: draft.avatar || '' }];
+        });
+        setCharacterColor(name, color);
+        toast(`Added ${name} to the character library`, 'success');
+    }, [toast]);
+
+    const updateLibraryCharacter = useCallback((id, field, value) => {
+        const setChars = contextRef.current.setGlobalCharacters;
+        if (!setChars) return;
+        setChars((prev) => prev.map((c) => {
+            if (c.id !== id) return c;
+            const next = { ...c, [field]: value };
+            if (field === 'color') setCharacterColor(next.name, value);
+            if (field === 'name' && c.color) setCharacterColor(value, c.color);
+            return next;
+        }));
+    }, []);
+
+    const createLibraryLocation = useCallback((draft) => {
+        const setLocs = contextRef.current.setGlobalLocations;
+        if (!setLocs) {
+            toast('Location library is not available here', 'warning');
+            return;
+        }
+        const name = String(draft.name || '').trim();
+        if (!name) return;
+        const color = draft.color || paletteColorForName(name);
+        setLocs((prev) => {
+            if (prev.some((l) => String(l.name).toLowerCase() === name.toLowerCase())) return prev;
+            return [...prev, { id: `loc_${Date.now()}`, name, description: draft.description || '', color }];
+        });
+        setLocationColor(name, color);
+        toast(`Added ${name} to the location library`, 'success');
+    }, [toast]);
+
+    const updateLibraryLocation = useCallback((id, field, value) => {
+        const setLocs = contextRef.current.setGlobalLocations;
+        if (!setLocs) return;
+        setLocs((prev) => prev.map((l) => {
+            if (l.id !== id) return l;
+            const next = { ...l, [field]: value };
+            if (field === 'color') setLocationColor(next.name, value);
+            if (field === 'name' && l.color) setLocationColor(value, l.color);
+            return next;
+        }));
+    }, []);
+
+    const applyRoleSwap = useCallback((kind, nameA, nameB) => {
+        const a = String(nameA || '').trim();
+        const b = String(nameB || '').trim();
+        if (!a || !b || a.toUpperCase() === b.toUpperCase()) return;
+        commit((d) => swapInExportDoc(d, kind, a, b));
+        const source = docRef.current?.source;
+        if (source) {
+            const adapter = getAdapter(source.kind);
+            const project = getSourceProject(store, source);
+            if (adapter && project) {
+                let next = project;
+                if (source.kind === 'pro') next = { ...project, script: swapInProScript(project.script || project, kind, a, b) };
+                else if (source.kind === 'shots') next = swapInShotsProject(project, kind, a, b);
+                if (next && next !== project) store.put(adapter.collection, next, { origin: EXPORT_ORIGIN });
+            }
+        }
+        toast(kind === 'location' ? `Swapped locations ${a} ↔ ${b}` : `Swapped roles ${a} ↔ ${b}`, 'success');
+        setSourceVersion((v) => v + 1);
+    }, [commit, store, toast]);
 
     const insertEmojiIntoBlock = useCallback((blockId, emoji) => {
         commit(d => ({
@@ -818,14 +900,14 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
             <div className="flex-1 flex min-h-0">
                 <div className="w-[280px] shrink-0 border-r border-white/10 bg-[#0f1218] flex flex-col min-h-0">
                     <div className="flex border-b border-white/5">
-                        {[['outline', 'Outline', 'AlignLeft'], ['images', 'Images', 'Image']].map(([id, label, icon]) => (
+                        {[['outline', 'Outline', 'AlignLeft'], ['cast', 'Cast', 'Users'], ['images', 'Images', 'Image']].map(([id, label, icon]) => (
                             <button key={id} onClick={() => setLeftTab(id)} className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-[10px] font-black uppercase tracking-widest ${leftTab === id ? 'text-primary border-b-2 border-primary' : 'text-neutral-500 hover:text-neutral-300'}`}>
                                 <Icon name={icon} size={12} />{label}
                             </button>
                         ))}
                     </div>
                     <div className="flex-1 min-h-0">
-                        {leftTab === 'outline' ? (
+                        {leftTab === 'outline' && (
                             <OutlinePanel
                                 doc={doc}
                                 selection={selection}
@@ -838,7 +920,21 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
                                 onDeleteBlock={deleteBlock}
                                 onSync={() => replace(d => syncFromSource(d, { announce: true }))}
                             />
-                        ) : (
+                        )}
+                        {leftTab === 'cast' && (
+                            <CastPanel
+                                doc={doc}
+                                characters={globalCharacters}
+                                locations={globalLocations}
+                                onCreateCharacter={createLibraryCharacter}
+                                onUpdateCharacter={updateLibraryCharacter}
+                                onCreateLocation={createLibraryLocation}
+                                onUpdateLocation={updateLibraryLocation}
+                                onSwapRoles={(a, b) => applyRoleSwap('character', a, b)}
+                                onSwapLocations={(a, b) => applyRoleSwap('location', a, b)}
+                            />
+                        )}
+                        {leftTab === 'images' && (
                             <ImagesPanel
                                 doc={doc}
                                 assetUrl={assetUrl}
