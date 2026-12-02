@@ -673,7 +673,7 @@ export const SHORTCUT_REGISTRY = [
 
 export const SHORTCUT_GROUPS = [
             {
-                label: 'Rooms (v7)',
+                label: 'Rooms (v8)',
                 shortcuts: [
                     { id: 'room-export',  display: 'Ctrl+Shift+1', description: 'Open Export Studio' },
                     { id: 'room-cinema',  display: 'Ctrl+Shift+2', description: 'Open Cinema Room' },
