@@ -1,6 +1,7 @@
 import { DIRECTOR_RULES, OPTIONS, PLATFORM_RESTRICTIONS } from '../data/catalog';
 import { FILLER_WORDS, SYNONYM_MAP, TYPO_MAP } from '../data/language';
 import { CHAIN_SCENE_PRESETS, DIRECTOR_STYLES, FAMOUS_SHOTS, MOOD_PRESETS } from '../data/presets';
+import { PROMPT_LIBRARY_DATA as PROMPT_LIBRARY } from '../data/library';
 import { AssistantEngine } from './assistant';
 import { buildSnapshot, loadAgentMemory, restoreSnapshot, saveAgentMemory } from './memory';
 
@@ -246,8 +247,15 @@ import { buildSnapshot, loadAgentMemory, restoreSnapshot, saveAgentMemory } from
                     globalVoiceStyles, setGlobalVoiceStyles,
                     activeDirectorRules, setActiveDirectorRules,
                     setSubject, setSelections, setCurrentView,
-                    setShowStoryEngineModal, setShowPromptLibraryModal
+                    setShowStoryEngineModal, setShowPromptLibraryModal,
+                    subject, selections, shots = [], videoPlatform, chainMode,
+                    setChainMode, setChainBase, buildChainShot1, handleChainAddShot, loadSequenceTemplate,
+                    setShotifyMode, setContinuityLocks, updateActiveShots, toggleShotLock, colorTagShot,
+                    setFrFind, setFrReplace, setFrScope, SEQUENCE_TEMPLATES = [],
+                    setShowChainModal, setShowRhythm, setShowGenreDNA, setShowFindReplace,
+                    setShowSettings, setShowSequenceTemplates, setShowContinuityLock
                 } = appActions;
+                const call = (fn, ...args) => (typeof fn === 'function' ? fn(...args) : undefined);
 
                 switch (cmd.type) {
 
@@ -505,8 +513,7 @@ import { buildSnapshot, loadAgentMemory, restoreSnapshot, saveAgentMemory } from
                     case 'CHAIN_ADD': {
                         const { action } = cmd.payload;
                         if (!chainMode) return '⚠ Chain Mode is not active. Say "activate chain mode" first.';
-                        setSubject(action);
-                        setTimeout(() => { handleChainAddShot(); }, 100);
+                        call(handleChainAddShot, action);
                         return `⛓ Chain shot added: "${action}"`;
                     }
 
@@ -555,8 +562,8 @@ import { buildSnapshot, loadAgentMemory, restoreSnapshot, saveAgentMemory } from
                         const { find, replace, scope } = cmd.payload;
                         setFrFind(find); setFrReplace(replace || '');
                         setFrScope(scope || 'scene');
-                        handleFindReplace();
-                        return `🔍 Find "${find}" → Replace "${replace || ''}" in ${scope || 'scene'}.`;
+                        call(setShowFindReplace, true);
+                        return `🔍 Find & Replace opened with "${find}" → "${replace || ''}" (${scope || 'scene'}). Review it and press Replace to apply.`;
                     }
 
                     case 'LOAD_SEQUENCE': {

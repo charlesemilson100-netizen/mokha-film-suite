@@ -5,8 +5,10 @@ import { Icon } from '../ui/Icon';
 import { RANDOM_FILL, getRandom, randChar } from '../../data/characters';
 import { getRandomWord } from '../../data/library';
 import { LocalAIEngine } from '../../engine/prompt';
+import { useToast } from '../ui/ToastProvider';
 
 export const StoryEngineModal = ({ onClose, uiStyle, storyData, setStoryData, scenes, globalCharacters, setGlobalCharacters, updateActiveProjectScenes, setActiveSceneId, projects, setProjects, setActiveProjectId, initialStoryId, isRevising, setIsRevising, stories, setStories, isLlavaReady, isGenerating, handleLLaVAStoryField, llavaMonitorLog, setLlavaMonitorLog }) => {
+            const addToast = useToast();
             const [isSeClosing, setIsSeClosing] = React.useState(false);
             const handleClose = () => {
                 if (uiStyle === 'mr-re') {
@@ -159,7 +161,7 @@ export const StoryEngineModal = ({ onClose, uiStyle, storyData, setStoryData, sc
             ];
 
             const applyGenrePack = (pack) => {
-                if (!confirm(`Apply "${pack.name}" preset? This will overwrite Dramatic Keys, Theme, and Arc tension.`)) return;
+                if (!window.confirm(`Apply "${pack.name}" preset? This will overwrite Dramatic Keys, Theme, and Arc tension.`)) return;
                 setStoryData(prev => ({
                     ...prev,
                     dramatic: { ...prev.dramatic, ...pack.dramatic },
@@ -244,13 +246,13 @@ export const StoryEngineModal = ({ onClose, uiStyle, storyData, setStoryData, sc
             };
 
             const restoreVersion = (ver) => {
-                if (!confirm(`Restore "${ver.label}"? Current unsaved changes will be lost.`)) return;
+                if (!window.confirm(`Restore "${ver.label}"? Current unsaved changes will be lost.`)) return;
                 setStoryData(JSON.parse(JSON.stringify(ver.snapshot)));
                 setShowVersionHistory(false);
             };
 
             const deleteVersion = (id) => {
-                if (confirm('Delete this version?')) setStoryVersions(prev => prev.filter(v => v.id !== id));
+                if (window.confirm('Delete this version?')) setStoryVersions(prev => prev.filter(v => v.id !== id));
             };
 
             // Build a flat diff between two storyData snapshots
@@ -377,7 +379,7 @@ export const StoryEngineModal = ({ onClose, uiStyle, storyData, setStoryData, sc
             };
 
             const deleteStory = (id) => {
-                if (confirm('Delete this story and its project?')) {
+                if (window.confirm('Delete this story and its project?')) {
                     const story = stories.find(s => s.id === id);
                     setStories(stories.filter(s => s.id !== id));
                     if (story?.projectId) {
@@ -703,7 +705,7 @@ export const StoryEngineModal = ({ onClose, uiStyle, storyData, setStoryData, sc
             const REL_COLORS = { Ally: '#22c55e', Rival: '#ef4444', Neutral: '#6b7280', Romantic: '#ec4899', Mentor: '#a855f7', Enemy: '#f97316' };
 
             const deleteRelationship = (relId) => {
-                if (confirm('Delete this relationship?')) {
+                if (window.confirm('Delete this relationship?')) {
                     setStoryData(prev => ({ ...prev, relationships: prev.relationships.filter(r => r.id !== relId) }));
                 }
             };

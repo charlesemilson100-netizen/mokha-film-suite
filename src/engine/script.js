@@ -1,3 +1,6 @@
+import { projectStore } from '../core/projectStore';
+import { openRoom } from '../core/appBus';
+
 // ════════════════════════════════════════════════════════════════════════════════
         // STORY BLUEPRINT ENGINE & PRO SCRIPT BUILDER
         // ════════════════════════════════════════════════════════════════════════════════
@@ -146,71 +149,49 @@
                 return `project-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
             },
             
-            // Get all projects from localStorage
+            // Get all projects from the project store
             getAllProjects() {
-                try {
-                    const data = localStorage.getItem(this.STORAGE_KEY);
-                    return data ? JSON.parse(data) : [];
-                } catch (error) {
-                    console.error('Error loading projects:', error);
-                    return [];
-                }
+                return projectStore.getAll('storyProjects').slice();
             },
             
-            // Save project to localStorage
-            saveProject(project) {
+            // Save project to the project store
+            saveProject(project, { origin = 'pro-script-builder' } = {}) {
                 try {
-                    const projects = this.getAllProjects();
                     const now = new Date().toISOString();
-                    
-                    // Check if project exists
-                    const existingIndex = projects.findIndex(p => p.id === project.id);
-                    
-                    if (existingIndex >= 0) {
-                        // Update existing project
-                        projects[existingIndex] = {
-                            ...project,
-                            lastModified: now
-                        };
-                    } else {
-                        // Add new project
-                        const newProject = {
-                            ...project,
-                            id: project.id || this.generateId(),
-                            createdAt: project.createdAt || now,
-                            lastModified: now
-                        };
-                        projects.push(newProject);
-                    }
-                    
-                    localStorage.setItem(this.STORAGE_KEY, JSON.stringify(projects));
-                    return { success: true, projectId: project.id || projects[projects.length - 1].id };
+                    const existing = project.id ? projectStore.get('storyProjects', project.id) : null;
+                    const saved = existing
+                        ? { ...project, createdAt: existing.createdAt || project.createdAt || now, lastModified: now }
+                        : { ...project, id: project.id || this.generateId(), createdAt: project.createdAt || now, lastModified: now };
+                    projectStore.put('storyProjects', saved, { origin });
+                    return { success: true, projectId: saved.id };
                 } catch (error) {
                     console.error('Error saving project:', error);
-                    if (error.name === 'QuotaExceededError') {
-                        return { success: false, error: 'Storage quota exceeded. Please delete old projects.' };
-                    }
                     return { success: false, error: 'Failed to save project.' };
                 }
+            },
+
+            duplicateProject(projectId) {
+                const project = this.loadProject(projectId);
+                if (!project) throw new Error('Project not found');
+                const copy = JSON.parse(JSON.stringify(project));
+                copy.id = this.generateId();
+                copy.title = `${project.title || 'Untitled'} (Copy)`;
+                copy.createdAt = undefined;
+                const result = this.saveProject(copy);
+                if (!result.success) throw new Error(result.error);
+                return this.loadProject(result.projectId);
             },
             
             // Load specific project
             loadProject(projectId) {
-                try {
-                    const projects = this.getAllProjects();
-                    return projects.find(p => p.id === projectId) || null;
-                } catch (error) {
-                    console.error('Error loading project:', error);
-                    return null;
-                }
+                const project = projectStore.get('storyProjects', projectId);
+                return project ? JSON.parse(JSON.stringify(project)) : null;
             },
             
             // Delete project
             deleteProject(projectId) {
                 try {
-                    const projects = this.getAllProjects();
-                    const filtered = projects.filter(p => p.id !== projectId);
-                    localStorage.setItem(this.STORAGE_KEY, JSON.stringify(filtered));
+                    projectStore.remove('storyProjects', projectId, { origin: 'pro-script-builder' });
                     return { success: true };
                 } catch (error) {
                     console.error('Error deleting project:', error);
@@ -221,9 +202,10 @@
             // Get storage usage
             getStorageUsage() {
                 try {
-                    const data = localStorage.getItem(this.STORAGE_KEY);
-                    const used = data ? new Blob([data]).size : 0;
-                    const available = 5 * 1024 * 1024; // 5MB typical limit
+                    const data = JSON.stringify(this.getAllProjects());
+                    const used = new Blob([data]).size;
+                    // Projects now live on disk / IndexedDB; this is a soft budget for the UI meter.
+                    const available = projectStore.backendName() === 'localStorage' ? 5 * 1024 * 1024 : 500 * 1024 * 1024;
                     const percentage = (used / available) * 100;
                     
                     return {
@@ -672,8 +654,13 @@
 
         export const ExportEngine = {
             // Export script to PDF
-            exportPDF: (script, blueprint) => {
-                // Use existing PDF library (jsPDF if available, or fallback to simple text export)
+            // Real PDF/Word layout lives in Export Studio. With a saved project id this opens it;
+            // without one it falls back to a plain-text draft (named .txt, not a fake .pdf).
+            exportPDF: (script, blueprint, { projectId } = {}) => {
+                if (projectId) {
+                    openRoom('export-studio', { source: { kind: 'pro', projectId } });
+                    return;
+                }
                 const title = script.title || `${blueprint.storyType} Script`;
                 const author = script.author || 'Unknown Author';
                 const date = new Date().toLocaleDateString();
@@ -721,7 +708,7 @@
                 // Download as PDF (using text-based approach for now)
                 const element = document.createElement('a');
                 element.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(pdfContent));
-                element.setAttribute('download', `${title.replace(/\s+/g, '_')}.pdf`);
+                element.setAttribute('download', `${title.replace(/\s+/g, '_')}.txt`);
                 element.style.display = 'none';
                 document.body.appendChild(element);
                 element.click();

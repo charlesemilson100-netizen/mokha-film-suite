@@ -115,7 +115,7 @@ IMPORTANT:
                         headers: {
                             'Content-Type': 'application/json',
                             'Authorization': `Bearer ${apiKey}`,
-                            'Origin': location.origin || 'https://mokha.film'
+                            'Origin': window.location.origin || 'https://mokha.film'
                         },
                         body: JSON.stringify({
                             model: 'llama-3.1-8b-instant',

@@ -1,5 +1,5 @@
 import { DIRECTOR_RULES, OPTIONS } from '../data/catalog';
-import { MOKHA_KB } from '../data/library';
+import { MOKHA_KB, PROMPT_LIBRARY_DATA as PROMPT_LIBRARY } from '../data/library';
 import { normalizeQuery } from './command';
 
 export const AssistantEngine = {

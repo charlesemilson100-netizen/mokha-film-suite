@@ -1,12 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DirectorBrainPanel } from './DirectorBrainPanel';
 import { Icon } from '../ui/Icon';
+import { useToast } from '../ui/ToastProvider';
 import { agentDispatch, getProactiveSuggestion, parseIntentChain, resolveContext } from '../../engine/command';
 import { LLMBridge, runChain } from '../../engine/llm';
 import { DIRECTOR_PROFILE_KEY, PROFILE_QUESTIONS, buildProfileContext, buildSnapshot, loadAgentMemory, loadDirectorProfile, saveAgentMemory, saveDirectorProfile } from '../../engine/memory';
 import { buildProjectSnapshot } from '../../engine/snapshot';
 
 export const LocalAssistant = ({ currentView, activeInputTab, setShowStoryEngineModal, setShowPromptLibraryModal, appActions, videoSettings: videoSettingsProp, saveVideoSettings: saveVideoSettingsProp, imageSettings: imageSettingsProp, saveImageSettings: saveImageSettingsProp, brainMode, deepBrainEngineRef, onOpenLink }) => {
+            const addToast = useToast();
+            const { openCtxMenu, setShowApiSettingsModal } = appActions || {};
+            const openPanelForAction = (action) => {
+                const panels = { OPEN_CHAIN: 'setShowChainModal', OPEN_RHYTHM: 'setShowRhythm', OPEN_GENRE_DNA: 'setShowGenreDNA', OPEN_FIND_REPLACE: 'setShowFindReplace', OPEN_PERFORMANCE: 'setShowSettings', OPEN_SEQUENCES: 'setShowSequenceTemplates', OPEN_CONTINUITY: 'setShowContinuityLock' };
+                const setter = panels[action] && appActions?.[panels[action]];
+                if (setter) setter(true);
+            };
             // Use passed props with fallback defaults
             const videoSettings = videoSettingsProp || { provider: 'runway', apiKey: '', duration: 5, ratio: '16:9' };
             const saveVideoSettings = saveVideoSettingsProp || (() => {});
@@ -436,10 +444,10 @@ export const LocalAssistant = ({ currentView, activeInputTab, setShowStoryEngine
                 // ── MODE B: Web Speech API (fallback when no API key) ──────
                 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
                 const isSecureContext = window.isSecureContext
-                    || location.protocol === 'https:'
-                    || location.protocol === 'blob:'
-                    || location.hostname === 'localhost'
-                    || location.hostname === '127.0.0.1';
+                    || window.location.protocol === 'https:'
+                    || window.location.protocol === 'blob:'
+                    || window.location.hostname === 'localhost'
+                    || window.location.hostname === '127.0.0.1';
 
                 if (!SR || !isSecureContext) {
                     navigator.mediaDevices?.getUserMedia({ audio: true, video: false }).then(stream => {
@@ -824,13 +832,7 @@ export const LocalAssistant = ({ currentView, activeInputTab, setShowStoryEngine
                                 if (result.contextUpdate) setConvContext(prev => ({ ...prev, ...result.contextUpdate }));
                                 if (result.action === 'OPEN_STORY_ENGINE') setShowStoryEngineModal(true);
                                 if (result.action === 'OPEN_LIBRARY') setShowPromptLibraryModal(true);
-                                if (result.action === 'OPEN_CHAIN') setShowChainModal(true);
-                                if (result.action === 'OPEN_RHYTHM') setShowRhythm(true);
-                                if (result.action === 'OPEN_GENRE_DNA') setShowGenreDNA(true);
-                                if (result.action === 'OPEN_FIND_REPLACE') setShowFindReplace(true);
-                                if (result.action === 'OPEN_PERFORMANCE') setShowSettings(true);
-                                if (result.action === 'OPEN_SEQUENCES') setShowSequenceTemplates(true);
-                                if (result.action === 'OPEN_CONTINUITY') setShowContinuityLock(true);
+                                openPanelForAction(result.action);
                             },
                             onStepError: (i, err) => {
                                 setMessages(prev => prev.map(m => m.queueId === queueId
@@ -989,13 +991,7 @@ export const LocalAssistant = ({ currentView, activeInputTab, setShowStoryEngine
                                 refreshQuota();
                                 if (result.action === 'OPEN_STORY_ENGINE') setShowStoryEngineModal(true);
                                 if (result.action === 'OPEN_LIBRARY') setShowPromptLibraryModal(true);
-                                if (result.action === 'OPEN_CHAIN') setShowChainModal(true);
-                                if (result.action === 'OPEN_RHYTHM') setShowRhythm(true);
-                                if (result.action === 'OPEN_GENRE_DNA') setShowGenreDNA(true);
-                                if (result.action === 'OPEN_FIND_REPLACE') setShowFindReplace(true);
-                                if (result.action === 'OPEN_PERFORMANCE') setShowSettings(true);
-                                if (result.action === 'OPEN_SEQUENCES') setShowSequenceTemplates(true);
-                                if (result.action === 'OPEN_CONTINUITY') setShowContinuityLock(true);
+                                openPanelForAction(result.action);
                                 return;
                             } catch (err) {
                                 setMessages(prev => prev.map(m => m.streamId === streamId
@@ -1031,13 +1027,7 @@ export const LocalAssistant = ({ currentView, activeInputTab, setShowStoryEngine
                         // Handle navigation actions from KB fallback
                         if (result.action === 'OPEN_STORY_ENGINE') setShowStoryEngineModal(true);
                         if (result.action === 'OPEN_LIBRARY') setShowPromptLibraryModal(true);
-                        if (result.action === 'OPEN_CHAIN') { setShowChainModal(true); }
-                        if (result.action === 'OPEN_RHYTHM') { setShowRhythm(true); }
-                        if (result.action === 'OPEN_GENRE_DNA') { setShowGenreDNA(true); }
-                        if (result.action === 'OPEN_FIND_REPLACE') { setShowFindReplace(true); }
-                        if (result.action === 'OPEN_PERFORMANCE') { setShowSettings(true); }
-                        if (result.action === 'OPEN_SEQUENCES') { setShowSequenceTemplates(true); }
-                        if (result.action === 'OPEN_CONTINUITY') { setShowContinuityLock(true); }
+                        openPanelForAction(result.action);
 
                         // Feature 12 — Proactive suggestion
                         const suggestion = getProactiveSuggestion(result, appActions);

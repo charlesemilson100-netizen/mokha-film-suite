@@ -1,6 +1,6 @@
 {
   "name": "mokha-film-suite",
-  "version": "6.0.0",
+  "version": "8.0.0",
   "description": "MOKHA FILM Suite - Professional AI Film Prompt Builder",
   "main": "electron/main.js",
   "homepage": "./",
@@ -17,6 +17,7 @@
     "react-start": "react-scripts start",
     "react-build": "react-scripts build",
     "react-test": "react-scripts test",
+    "test:electron": "node --test tests/electron-store.test.js tests/electron-ai-sites.test.js tests/electron-backups.test.js tests/electron-clips.test.js",
     "react-eject": "react-scripts eject",
     "electron-start": "electron .",
     "electron-dev": "concurrently \"npm run react-start\" \"wait-on http://localhost:3000 && electron .\"",
@@ -31,6 +32,7 @@
     "pack:linux": "react-scripts build && electron-builder --linux AppImage deb --x64 --publish never"
   },
   "dependencies": {
+    "docx": "^9.16.2",
     "electron-is-dev": "^2.0.0",
     "electron-updater": "^6.8.3",
     "react": "^18.2.0",
@@ -42,6 +44,7 @@
     "electron": "^27.0.0",
     "electron-builder": "^24.6.4",
     "electron-is-dev": "^2.0.0",
+    "fake-indexeddb": "^6.2.8",
     "wait-on": "^7.0.1"
   },
   "build": {
@@ -69,7 +72,8 @@
         "portable"
       ],
       "icon": "assets/icon.ico",
-      "signAndEditExecutable": false
+      "signAndEditExecutable": true,
+      "artifactName": "MOKHA.FILM.Suite.${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -80,7 +84,8 @@
       "installerIcon": "assets/installerIcon.ico",
       "uninstallerIcon": "assets/installerIcon.ico",
       "installerHeader": "assets/installerHeader.bmp",
-      "installerSidebar": "assets/installerSidebar.bmp"
+      "installerSidebar": "assets/installerSidebar.bmp",
+      "artifactName": "MOKHA.FILM.Suite.Setup.${version}.${ext}"
     },
     "mac": {
       "target": [

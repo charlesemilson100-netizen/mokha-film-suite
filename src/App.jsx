@@ -22,6 +22,7 @@ import { GLOSSARY_DATA, LIBRARY_CATEGORIES, PROMPT_LIBRARY_DATA, getRandomWord }
 import { CHAIN_SCENE_PRESETS, DEFAULT_LOCATIONS, DEFAULT_MYSTYLE_PRESETS, DEFAULT_SHORTCUTS, DIRECTOR_STYLES, labelTooltips } from './data/presets';
 import { CINEMATIC_THEMES } from './data/themes';
 import { APP_VERSION } from './data/version';
+import { BRAND } from './data/brand';
 import { DeepBrain, FastBrain } from './engine/directorBrain';
 import { ImageBridge, VideoBridge } from './engine/llm';
 import { FightClub } from './components/fight/FightClub';
@@ -29,6 +30,23 @@ import { StudioBrowser, STUDIO_BROWSER_SITES } from './components/browser/Studio
 import { buildFightPrompt, buildFightScene, draftFromEditorShot, fighterNames } from './engine/fightPrompt';
 import { LocalAIEngine, generateChainDeltaPrompt, generatePromptText, magicEnhanceSubject, shotifyPrompt } from './engine/prompt';
 import { checkStorageQuota } from './engine/storage';
+import { projectStore } from './core/projectStore';
+import { ensureShotIds } from './core/ids';
+import { RoomHost } from './core/RoomHost';
+import { getRooms } from './core/rooms';
+import { appBus, BUS_EVENTS } from './core/appBus';
+import { saveFile, safeFileName, FILE_FILTERS } from './core/fileService';
+import { captureTextTarget, deleteSelection, insertText, selectAll, textForAI } from './core/textTarget';
+import { AI_TARGETS, applyTemplate, getAiTarget, loadAiTemplates, loadPreferredTarget, saveAiTemplates, savePreferredTarget } from './core/aiBridge';
+import { AiTemplatesModal } from './components/browser/AiTemplatesModal';
+import {
+    colorForCharacter,
+    colorForLocation,
+    paletteColorForName,
+    setCharacterColor,
+    setLocationColor,
+} from './core/scriptStyles';
+import { cropAvatarFile } from './core/avatarCrop';
 
 export default function App() {
           const addToast = useToast();
@@ -45,13 +63,13 @@ export default function App() {
               const now = Date.now();
               if (lastCheck && now - parseInt(lastCheck) < 86400000) return;
               // Fetch latest version from GitHub releases (replace with your own endpoint)
-              fetch('https://api.github.com/repos/mokhafilm/suite/releases/latest', { signal: AbortSignal.timeout(5000) })
+              fetch('https://api.github.com/repos/charlesemilson100-netizen/mokha-film-suite/releases/latest', { signal: AbortSignal.timeout(5000) })
                   .then(r => r.json())
                   .then(data => {
                       localStorage.setItem('mokha_update_check', String(now));
                       const latest = (data.tag_name || '').replace(/^v/, '');
                       if (latest && latest !== APP_VERSION) {
-                          setUpdateAvailable({ version: latest, url: data.html_url || 'https://github.com/mokhafilm/suite/releases' });
+                          setUpdateAvailable({ version: latest, url: data.html_url || 'https://github.com/charlesemilson100-netizen/mokha-film-suite/releases' });
                       }
                   })
                   .catch(() => { /* silent fail — no internet or repo not set up yet */ });
@@ -84,7 +102,7 @@ export default function App() {
           const [showOnboardingTour, setShowOnboardingTour] = React.useState(() => !localStorage.getItem('mokha_onboarding_done'));
           const [onboardingStep, setOnboardingStep] = React.useState(0);
           const ONBOARDING_STEPS = [
-              { title: `Welcome to MOKHA FILM Suite v${APP_VERSION}`, body: 'The professional AI director toolkit for building cinematic shot sequences, scenes, and full movie scripts — 100% offline.', icon: 'Clapperboard', highlight: null },
+              { title: `Welcome to MOKHA FILM Suite v${APP_VERSION}`, body: `Created by ${BRAND.owner}. Version 8 brings Export Studio PDF Branding (templates, frames, logos), live page looks that match the PDF, cast avatars and role swap, script colors everywhere, canvas tools and Browser Bridge — plus Cinema Room with Seedance, Veo, Kling and Backups. Built for cinematic shot sequences, scenes and full scripts, offline.`, icon: 'Clapperboard', highlight: null },
               { title: 'Build Your Shot', body: 'Use the left panel to set your shot type, lens, lighting, camera movement, and more. The prompt preview updates in real time.', icon: 'Camera', highlight: null },
               { title: 'Quick Shot Presets', body: 'Click any preset to instantly fill all visual parameters. Right-click a preset for more options like applying to all shots or saving as custom.', icon: 'Wand2', highlight: null },
               { title: 'Scene Manager', body: 'Organize shots into scenes on the right panel. Right-click any shot or scene for a full action menu — director styles, color tags, move, duplicate and more.', icon: 'Film', highlight: null },
@@ -120,7 +138,7 @@ export default function App() {
           const [showThemePicker, setShowThemePicker] = useState(false);
           useEffect(() => {
               const handler = (e) => {
-                  if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setShowCommandPalette(p => !p); }
+                  if ((e.metaKey || e.ctrlKey) && e.key === 'k' && !activeRoomRef.current) { e.preventDefault(); setShowCommandPalette(p => !p); }
               };
               window.addEventListener('keydown', handler);
               return () => window.removeEventListener('keydown', handler);
@@ -211,6 +229,18 @@ export default function App() {
           useEffect(() => { localStorage.setItem('mokha_workspace', workspace); }, [workspace]);
 
           const [currentView, setCurrentView] = useState('dashboard');
+          const viewRootRef = useRef(null);
+          useEffect(() => {
+              const node = viewRootRef.current;
+              if (!node) return;
+              node.classList.remove('mokha-view-in');
+              void node.offsetWidth;
+              node.classList.add('mokha-view-in');
+          }, [currentView]);
+          const [activeRoom, setActiveRoom] = useState(null); // { id, params }
+          const activeRoomRef = useRef(null);
+          activeRoomRef.current = activeRoom;
+          const openRoomView = (id, params = {}) => setActiveRoom({ id, params, nonce: Date.now() });
           const [studioBrowserSeed, setStudioBrowserSeed] = useState(null); // { url, promptText, nonce }
           const [browserPanelOpen, setBrowserPanelOpen] = useState(false);
           const [browserPanelMode, setBrowserPanelMode] = useState(() => localStorage.getItem('mokha_browser_panel_mode') || 'half');
@@ -222,10 +252,8 @@ export default function App() {
           useEffect(() => { localStorage.setItem('mokha_browser_panel_mode', browserPanelMode); }, [browserPanelMode]);
           useEffect(() => { localStorage.setItem('mokha_browser_panel_width', String(browserPanelWidthRatio)); }, [browserPanelWidthRatio]);
           const [projects, setProjects] = useState(() => {
-              const saved = localStorage.getItem('mokha_projects');
-              let parsed = null;
-              if (saved) { try { parsed = JSON.parse(saved); } catch(e) {} }
-              if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+              const stored = projectStore.getAll('projects');
+              if (Array.isArray(stored) && stored.length > 0) return ensureShotIds(stored);
               return [{ id: 'default_proj', name: 'My First Project', description: 'A cinematic sequence.', tags: [], defaultParams: {}, scenes: [{ id: Date.now(), name: `Scene 1 - ${getRandomWord()}`, shots: [] }] }];
           });
           
@@ -351,8 +379,11 @@ export default function App() {
           const selectedShotIndexRef = React.useRef(null);
 
           // ── Director Intelligence Suite: Global Keyboard Shortcuts ──────
+          const exportJsonRef = React.useRef(null);
           React.useEffect(() => {
               const handler = (e) => {
+                  // Rooms own the keyboard while open (they have their own undo, save, etc.).
+                  if (activeRoomRef.current) return;
                   const tag = document.activeElement?.tagName?.toLowerCase();
                   const isInput = tag === 'input' || tag === 'textarea' || tag === 'select' || document.activeElement?.isContentEditable;
                   const isMod = e.ctrlKey || e.metaKey;
@@ -363,7 +394,7 @@ export default function App() {
                   if (isMod && !e.shiftKey && key === 'd') { e.preventDefault(); window.dispatchEvent(new CustomEvent('mokha:openDirectorBrain')); return; }
                   if (isMod && !e.shiftKey && key === 'z') { e.preventDefault(); handleUndo && handleUndo(); return; }
                   if (isMod && e.shiftKey && key === 'z') { e.preventDefault(); handleRedo && handleRedo(); return; }
-                  if (isMod && !e.shiftKey && key === 'e') { e.preventDefault(); handleExportJSON && handleExportJSON(); return; }
+                  if (isMod && !e.shiftKey && key === 'e') { e.preventDefault(); if (exportJsonRef.current) exportJsonRef.current(); return; }
 
                   // Single-key shortcuts — suppressed when input focused
                   if (isInput) return;
@@ -485,12 +516,29 @@ export default function App() {
               }, delay);
           };
 
-          useEffect(() => { debouncedSave('mokha_projects', projects); triggerSave(); }, [projects]);
+          useEffect(() => {
+              const normalized = ensureShotIds(projects);
+              if (normalized !== projects) { setProjects(normalized); return; }
+              clearTimeout(_saveTimer.current.__projects);
+              _saveTimer.current.__projects = setTimeout(() => projectStore.replaceAll('projects', projects, { origin: 'app' }), 600);
+              triggerSave();
+          }, [projects]);
+          useEffect(() => projectStore.subscribe('projects', (event) => {
+              if (event.origin === 'app') return;
+              setProjects(projectStore.getAll('projects').slice());
+          }), []);
           const [stories, setStories] = useState(() => { try { const s = localStorage.getItem('mokha_stories'); return s ? JSON.parse(s) : []; } catch(e) { return []; } });
           useEffect(() => { debouncedSave('mokha_stories', stories); }, [stories]);
           useEffect(() => { debouncedSave('mokha_mystyle_presets', myStylePresets); }, [myStylePresets]);
           useEffect(() => { debouncedSave('mokha_my_style', myStyle); }, [myStyle]);
           useEffect(() => { debouncedSave('mokha_global_chars', globalCharacters); }, [globalCharacters]);
+          // Keep shared script-color store in sync with library colour fields.
+          useEffect(() => {
+              globalCharacters.forEach((c) => { if (c.name && c.color) setCharacterColor(c.name, c.color); });
+          }, [globalCharacters]);
+          useEffect(() => {
+              globalLocations.forEach((l) => { if (l.name && l.color) setLocationColor(l.name, l.color); });
+          }, [globalLocations]);
           useEffect(() => { debouncedSave('mokha_global_locs', globalLocations); }, [globalLocations]);
           useEffect(() => { debouncedSave('mokha_custom_presets', customPresets); }, [customPresets]);
           
@@ -893,7 +941,7 @@ export default function App() {
               setNewCustomPrompt({ title: '', category: 'UGC', text: '' });
           };
 
-          const deleteCustomLibraryPrompt = (id) => { if(confirm("Delete this custom prompt?")) setCustomPromptLibrary(prev => prev.filter(p => p.id !== id)); };
+          const deleteCustomLibraryPrompt = async (id) => { if (await appConfirm('Delete this custom prompt?')) setCustomPromptLibrary(prev => prev.filter(p => p.id !== id)); };
           
           const handleMagicEnhance = async () => {
               if (!subject.trim()) { addToast("Enter a basic subject first.", 'warning', 3000); return; }
@@ -999,8 +1047,8 @@ export default function App() {
               }
           };
 
-          const [newCharData, setNewCharData] = useState({ name: '', role: '', appearance: '' });
-          const [newLocData, setNewLocData] = useState({ name: '', description: '' });
+          const [newCharData, setNewCharData] = useState({ name: '', role: '', appearance: '', color: '' });
+          const [newLocData, setNewLocData] = useState({ name: '', description: '', color: '' });
           const [newVoiceData, setNewVoiceData] = useState({ name: '', description: '', fx: '', age: '', genre: '', accent: '', language: '' });
 
           const textareaRef = useRef(null);
@@ -1184,13 +1232,41 @@ export default function App() {
             }
           };
 
-          const addGlobalCharacter = () => { if (!newCharData.name.trim()) return; setGlobalCharacters(prev => [...prev, { id: `char_${Date.now()}`, ...newCharData }]); setNewCharData({ name: '', role: '', appearance: '' }); };
+          const addGlobalCharacter = () => {
+              if (!newCharData.name.trim()) return;
+              const color = newCharData.color || paletteColorForName(newCharData.name);
+              setGlobalCharacters(prev => [...prev, { id: `char_${Date.now()}`, ...newCharData, color }]);
+              setCharacterColor(newCharData.name, color);
+              setNewCharData({ name: '', role: '', appearance: '', color: '' });
+          };
           const removeGlobalCharacter = async (id) => { if (await appConfirm("Delete this character from your library?")) setGlobalCharacters(prev => prev.filter(c => c.id !== id)); };
-          const updateGlobalCharacter = (id, field, value) => { setGlobalCharacters(prev => prev.map(c => c.id === id ? { ...c, [field]: value } : c)); };
+          const updateGlobalCharacter = (id, field, value) => {
+              setGlobalCharacters(prev => prev.map(c => {
+                  if (c.id !== id) return c;
+                  const next = { ...c, [field]: value };
+                  if (field === 'color') setCharacterColor(next.name, value);
+                  if (field === 'name' && c.color) setCharacterColor(value, c.color);
+                  return next;
+              }));
+          };
 
-          const addGlobalLocation = () => { if (!newLocData.name.trim()) return; setGlobalLocations(prev => [...prev, { id: `loc_${Date.now()}`, ...newLocData }]); setNewLocData({ name: '', description: '' }); };
+          const addGlobalLocation = () => {
+              if (!newLocData.name.trim()) return;
+              const color = newLocData.color || paletteColorForName(newLocData.name);
+              setGlobalLocations(prev => [...prev, { id: `loc_${Date.now()}`, ...newLocData, color }]);
+              setLocationColor(newLocData.name, color);
+              setNewLocData({ name: '', description: '', color: '' });
+          };
           const removeGlobalLocation = async (id) => { if (await appConfirm("Delete this location?")) setGlobalLocations(prev => prev.filter(c => c.id !== id)); };
-          const updateGlobalLocation = (id, field, value) => { setGlobalLocations(prev => prev.map(c => c.id === id ? { ...c, [field]: value } : c)); };
+          const updateGlobalLocation = (id, field, value) => {
+              setGlobalLocations(prev => prev.map(c => {
+                  if (c.id !== id) return c;
+                  const next = { ...c, [field]: value };
+                  if (field === 'color') setLocationColor(next.name, value);
+                  if (field === 'name' && c.color) setLocationColor(value, c.color);
+                  return next;
+              }));
+          };
 
           const addGlobalVoice = () => { if (!newVoiceData.name.trim()) return; setGlobalVoiceStyles(prev => [...prev, { id: `voice_${Date.now()}`, ...newVoiceData }]); setNewVoiceData({ name: '', description: '', fx: '', age: '', genre: '', accent: '', language: '' }); };
           const removeGlobalVoice = async (id) => { if (await appConfirm("Delete this voice?")) setGlobalVoiceStyles(prev => prev.filter(c => c.id !== id)); };
@@ -1257,7 +1333,7 @@ export default function App() {
             Object.keys(projectDefaults).concat(Object.keys(strictDefaults)).forEach(key => { if (!mergedSelections[key]) mergedSelections[key] = strictDefaults[key] || projectDefaults[key] || ""; });
 
             const shotData = { subject, negativePrompt, selections: mergedSelections, sfx, bgm, dialogues: [...dialogues], mode: promptMode, status: 'Planning', tags: shotTags.split(',').map(t=>t.trim()).filter(Boolean), referenceImages: [...referenceImages], customPromptOverride: fightDraft ? buildFightPrompt(fightDraft) : null };
-            if (editingIndex >= 0) { shotData.status = shots[editingIndex].status || 'Planning'; updateActiveShots(prev => { const newShots = [...prev]; newShots[editingIndex] = shotData; return newShots; }); setEditingIndex(-1); } 
+            if (editingIndex >= 0) { shotData.status = shots[editingIndex].status || 'Planning'; if (shots[editingIndex].uid) shotData.uid = shots[editingIndex].uid; updateActiveShots(prev => { const newShots = [...prev]; newShots[editingIndex] = shotData; return newShots; }); setEditingIndex(-1); } 
             else { updateActiveShots(prev => [...prev, shotData]); addPromptToHistory(prompt, { mode: promptMode, platform: videoPlatform }); }
             clearForm();
           };
@@ -1448,8 +1524,9 @@ export default function App() {
                   _chainDelta: false, _isChainShot1: true
               };
           };
-          const handleChainAddShot = () => {
-              if (!subject.trim()) return;
+          const handleChainAddShot = (overrideSubject) => {
+              const chainSubject = typeof overrideSubject === 'string' ? overrideSubject : subject;
+              if (!chainSubject.trim()) return;
               const mergedSel = { ...selections };
 
               // Inherit all chain base params — only if not already set by user on this shot
@@ -1467,11 +1544,11 @@ export default function App() {
                   if (chainBase.subject) fullSubject += chainBase.subject + '. ';
                   if (chainBase.locationDesc) fullSubject += 'Location: ' + chainBase.locationDesc + '. ';
                   else if (chainBase.location) fullSubject += 'Location: ' + chainBase.location + '. ';
-                  fullSubject += subject;
+                  fullSubject += chainSubject;
               } else {
                   // SUBSEQUENT shots: ONLY the action the user typed — no character name, no location
                   // The AI model already has context from Shot 1
-                  fullSubject = subject;
+                  fullSubject = chainSubject;
               }
 
               const shotData = {
@@ -1520,8 +1597,14 @@ export default function App() {
           const handleShotContextMenu = (e, i) => openCtxMenu(e, 'shot', { shotIndex: i });
 
           useEffect(() => {
-              // Block ALL browser native right-click globally
-              const blockCtx = (e) => { e.preventDefault(); };
+              // Native right-click is replaced app-wide; plain text fields get the generic text menu
+              const blockCtx = (e) => {
+                  e.preventDefault();
+                  const target = captureTextTarget(e.target);
+                  if (!target) return;
+                  setCtxMenu({ x: e.clientX, y: e.clientY, type: 'text-field', data: { target } });
+                  setCtxSubmenu(null);
+              };
               document.addEventListener('contextmenu', blockCtx);
               const close = () => closeCtxMenu();
               window.addEventListener('click', close);
@@ -2179,7 +2262,7 @@ export default function App() {
                   voiceStyle: d.voiceStyle,
                   createdAt: Date.now()
               };
-              setFavorites(prev => [...prev, favorite]);
+              updateFavorites(prev => [...prev, favorite]);
               addToast('✓ Added to favorites', 'success');
           };
 
@@ -2190,7 +2273,7 @@ export default function App() {
                   ...scene,
                   dialogues: [...(scene.dialogues || []), JSON.parse(JSON.stringify(d))]
               }));
-              setScenes(newScenes);
+              updateActiveProjectScenes(() => newScenes);
               addToast(`✓ Dialogue applied to ${scenes.length} scenes`, 'success');
           };
 
@@ -2356,9 +2439,14 @@ export default function App() {
                   || (studioBrowserSeed && studioBrowserSeed.url)
                   || (STUDIO_BROWSER_SITES[0] && STUDIO_BROWSER_SITES[0].url)
                   || 'https://higgsfield.ai/';
+              // Without a URL (sidebar/toolbar toggle) the panel reopens on whatever page it
+              // was showing. navigate:false is for callers that drive navigation themselves
+              // (the Electron send-to-ai bridge).
+              const navigate = options.navigate !== false && !!url;
               setStudioBrowserSeed({
-                  url: targetUrl,
+                  url: !navigate && studioBrowserSeed ? studioBrowserSeed.url : targetUrl,
                   promptText: text || '',
+                  navigate,
                   nonce: Date.now()
               });
               setBrowserPanelOpen(true);
@@ -2422,6 +2510,119 @@ export default function App() {
                   addToast(text ? 'Prompt copied — open the site field and click Paste Prompt' : 'Studio Browser opened', 'success');
               });
           };
+          // ── Browser Bridge: send text from any editor straight into an AI chat ──
+          const [aiTemplates, setAiTemplates] = useState(() => loadAiTemplates());
+          const [preferredAiTarget, setPreferredAiTarget] = useState(() => loadPreferredTarget());
+          const [showAiTemplatesModal, setShowAiTemplatesModal] = useState(false);
+          const sendTextToAI = async ({ target, text, autoSend = true, templateId = null } = {}) => {
+              const site = getAiTarget(target || preferredAiTarget);
+              const template = templateId ? aiTemplates.find(t => t.id === templateId) : null;
+              const body = applyTemplate(template, text);
+              if (!body) { addToast('Nothing to send — type or select some text first', 'warning'); return { success: false }; }
+              setPreferredAiTarget(site.id);
+              savePreferredTarget(site.id);
+              const bridge = window.electronAPI && window.electronAPI.browser;
+              if (!bridge || !bridge.sendToAI) {
+                  fallbackCopy(body, () => addToast(`Copied — paste it into ${site.label} (auto-send needs the desktop app)`, 'info'));
+                  openInAppBrowser(site.url, { promptText: body });
+                  return { success: false, copied: true };
+              }
+              openInAppBrowser(site.url, { promptText: body, navigate: false });
+              addToast(`${autoSend ? 'Sending' : 'Pasting'} to ${site.label}…`, 'info', 2500);
+              try {
+                  const result = await bridge.sendToAI({ site: site.id, text: body, autoSend });
+                  if (result && result.success) {
+                      addToast(result.sent ? `Sent to ${site.label} ✓` : `Pasted into ${site.label} ✓ — press Enter to send`, 'success');
+                  } else if (result && result.fallback === 'clipboard') {
+                      addToast(`${site.label} input not found — text is on your clipboard, click the chat box and press Ctrl+V`, 'warning', 6000);
+                  } else {
+                      addToast(`Could not reach ${site.label}: ${(result && result.error) || 'unknown error'}`, 'error', 6000);
+                  }
+                  return result;
+              } catch (err) {
+                  addToast(`Could not reach ${site.label}: ${err.message}`, 'error', 6000);
+                  return { success: false, error: err.message };
+              }
+          };
+
+          const handleExportJSON = async () => {
+              const payload = { version: '2.0', exportedAt: new Date().toISOString(), project: activeProject, globalCharacters, globalLocations, globalVoiceStyles };
+              try {
+                  const result = await saveFile({
+                      data: JSON.stringify(payload, null, 2),
+                      fileName: `${safeFileName(activeProject.name, 'project')}.json`,
+                      mime: 'application/json',
+                      filters: FILE_FILTERS.json
+                  });
+                  if (result.success) addToast(`Exported ${activeProject.name} as JSON ✓`, 'success');
+              } catch (err) {
+                  addToast(`JSON export failed: ${err.message}`, 'error');
+              }
+          };
+          exportJsonRef.current = handleExportJSON;
+
+          const handleSendBrowserTextToEditorRef = useRef(handleSendBrowserTextToEditor);
+          handleSendBrowserTextToEditorRef.current = handleSendBrowserTextToEditor;
+          // Bus listeners read handlers through a ref so they always see current state.
+          const busHandlersRef = useRef({});
+          // While Export Studio is open the editor is hidden behind it, so browser text lands in the document.
+          // Prefer the selected story line; fall back to a note.
+          const insertBrowserText = (text, { mode = 'replace' } = {}) => {
+              if (activeRoomRef.current && activeRoomRef.current.id === 'export-studio') {
+                  if (appBus.listenerCount(BUS_EVENTS.APPLY_EXPORT_BROWSER_TEXT) > 0) {
+                      appBus.emit(BUS_EVENTS.APPLY_EXPORT_BROWSER_TEXT, { text, mode });
+                      return;
+                  }
+                  if (appBus.listenerCount(BUS_EVENTS.ADD_EXPORT_NOTE) > 0) {
+                      appBus.emit(BUS_EVENTS.ADD_EXPORT_NOTE, { text });
+                      return;
+                  }
+              }
+              handleSendBrowserTextToEditor(text);
+          };
+          busHandlersRef.current = { sendTextToAI, insertIntoEditor: insertBrowserText, openRoomView, activeProjectId };
+          useEffect(() => {
+              const roomKeys = { Digit1: 'export-studio', Digit2: 'cinema-room', Digit3: 'backups' };
+              const onRoomKey = (e) => {
+                  if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey) return;
+                  const id = roomKeys[e.code];
+                  if (!id) return;
+                  e.preventDefault();
+                  if (activeRoomRef.current && activeRoomRef.current.id === id) return;
+                  busHandlersRef.current.openRoomView(id, { projectId: busHandlersRef.current.activeProjectId });
+              };
+              window.addEventListener('keydown', onRoomKey);
+              return () => window.removeEventListener('keydown', onRoomKey);
+          }, []);
+          useEffect(() => {
+              const offs = [
+                  appBus.on(BUS_EVENTS.OPEN_ROOM, ({ id, params }) => busHandlersRef.current.openRoomView(id, params)),
+                  appBus.on(BUS_EVENTS.CLOSE_ROOM, () => setActiveRoom(null)),
+                  appBus.on(BUS_EVENTS.SEND_TO_BROWSER, (payload) => busHandlersRef.current.sendTextToAI(payload)),
+                  appBus.on(BUS_EVENTS.INSERT_INTO_EDITOR, ({ text, mode }) => busHandlersRef.current.insertIntoEditor(text, { mode }))
+              ];
+              return () => offs.forEach(off => off());
+          }, []);
+
+          // Right-click actions chosen inside the Studio Browser page.
+          useEffect(() => {
+              const bridge = window.electronAPI && window.electronAPI.browser;
+              if (!bridge || !bridge.onToApp) return undefined;
+              return bridge.onToApp(({ action, text }) => {
+                  if (action === 'insert-editor') busHandlersRef.current.insertIntoEditor(text, { mode: 'replace' });
+                  else if (action === 'export-note') {
+                      if (appBus.listenerCount(BUS_EVENTS.APPLY_EXPORT_BROWSER_TEXT) > 0) {
+                          appBus.emit(BUS_EVENTS.APPLY_EXPORT_BROWSER_TEXT, { text, mode: 'note' });
+                      } else if (appBus.listenerCount(BUS_EVENTS.ADD_EXPORT_NOTE) > 0) {
+                          appBus.emit(BUS_EVENTS.ADD_EXPORT_NOTE, { text });
+                      } else {
+                          busHandlersRef.current.openRoomView('export-studio', { pendingNote: text });
+                      }
+                      addToast('Added to Export Studio as a note ✓', 'success');
+                  } else if (action === 'toast') addToast(text, 'info');
+              });
+          }, []);
+
           useEffect(() => {
               if (!window.electronAPI || !window.electronAPI.browser) return undefined;
               const unsubs = [];
@@ -2482,7 +2683,14 @@ export default function App() {
                   }
                   const safeProjectName = (pdfConfig.title || activeProject.name).replace(/[^a-zA-Z0-9\s\-_]/g, '').trim().replace(/\s+/g, '_') || 'Storyboard';
                   try {
-                      await html2pdf().set({
+                      if (typeof window.html2pdf !== 'function') {
+                          setIsExportingPDF(false);
+                          setShowExportModal(false);
+                          addToast('The quick PDF engine is unavailable offline, opening Export Studio instead.', 'info', 4500);
+                          openRoomView('export-studio', { source: { kind: 'shots', projectId: activeProjectId } });
+                          return;
+                      }
+                      await window.html2pdf().set({
                           margin: 10, filename: `${safeProjectName}_Storyboard.pdf`,
                           image: { type: 'jpeg', quality: 0.98 },
                           html2canvas: { scale: 2, useCORS: true },
@@ -2619,7 +2827,10 @@ export default function App() {
                       {isSidebarOpen && (
                           <div className="flex items-center space-x-3 overflow-hidden ml-1">
                               <img src="logo.png" alt="MOKHA" className="w-8 h-8 object-contain shrink-0 drop-shadow-md" onError={(e) => { e.target.style.display = 'none'; }} />
-                              <span className="font-bold text-primary tracking-widest text-lg">MOKHA</span>
+                              <div className="flex flex-col leading-none">
+                                  <span className="font-bold text-primary tracking-widest text-lg">MOKHA</span>
+                                  <span className="text-[9px] font-semibold tracking-wider text-textMuted-light dark:text-textMuted-dark mt-1 whitespace-nowrap">{BRAND.byline}</span>
+                              </div>
                           </div>
                       )}
                       <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className={`p-2 rounded-lg bg-input-light dark:bg-input-dark text-textMuted-light dark:text-textMuted-dark hover:text-primary transition-colors border border-border-light dark:border-border-dark shadow-sm ${!isSidebarOpen ? 'mx-auto' : ''}`}>
@@ -2642,6 +2853,17 @@ export default function App() {
                               <Icon name="Globe" size={20} className={browserPanelOpen ? "text-white" : "shrink-0 text-cyan-500"} />
                               {isSidebarOpen && <span className="font-bold">Studio Browser</span>}
                           </button>
+                      </div>
+
+                      <div className="flex flex-col space-y-2">
+                          {isSidebarOpen && <span className="text-[10px] font-bold text-textMuted-light dark:text-textMuted-dark uppercase tracking-wider px-2 mb-1">Rooms</span>}
+                          {getRooms().map(room => (
+                              <button key={room.id} data-room-button={room.id} onClick={() => openRoomView(room.id, { projectId: activeProjectId })} className={`flex items-center space-x-3 p-2.5 rounded-xl transition-all ${activeRoom && activeRoom.id === room.id ? 'bg-primary text-white shadow-md' : 'text-textMuted-light dark:text-textMuted-dark hover:bg-input-light dark:hover:bg-border-dark hover:text-textMain-light dark:hover:text-textMain-dark'}`} title={room.description}>
+                                  <Icon name={room.icon} size={20} className={activeRoom && activeRoom.id === room.id ? 'text-white' : `shrink-0 ${room.accent}`} />
+                                  {isSidebarOpen && <span className="font-bold flex-1 text-left">{room.label}</span>}
+                                  {isSidebarOpen && room.status === 'preview' && <span className="text-[8px] px-1.5 py-0.5 rounded-full font-black bg-rose-500/15 text-rose-400 uppercase">Soon</span>}
+                              </button>
+                          ))}
                       </div>
 
                       <div className="flex flex-col space-y-2">
@@ -2903,6 +3125,7 @@ export default function App() {
                       if (e.code === 'Space') keys.push('space');
                       else if (key && !['Control', 'Alt', 'Shift', 'Meta', 'AltGraph'].includes(key)) keys.push(key.toLowerCase());
                   };
+                  if (activeRoomRef.current) return;
                   // Handle recording new shortcut
                   if (recordingShortcutFor) {
                       e.preventDefault();
@@ -3017,7 +3240,9 @@ export default function App() {
               const handleBeforeUnload = () => {
                   try {
                       // Flush any pending debounced saves immediately
-                      localStorage.setItem('mokha_projects', JSON.stringify(projects));
+                      clearTimeout(_saveTimer.current.__projects);
+                      projectStore.replaceAll('projects', projects, { origin: 'app' });
+                      projectStore.flushSync();
                       localStorage.setItem('mokha_stories', JSON.stringify(stories));
                       localStorage.setItem('mokha_session_recovery', JSON.stringify({
                           activeProjectId,
@@ -3149,6 +3374,20 @@ Output strictly valid JSON as an array of objects. Do not include markdown code 
               if (!res.ok) throw new Error(`Ollama error: ${res.status}`);
               const data = await res.json();
               return data.response || '';
+          };
+
+          const handleDescribeImage = async (imageDataUrl) => {
+              if (!isLlavaReady) { addToast('LLaVA not connected. Use the Script Parser AI panel to connect.', 'warning', 5000); return; }
+              setIsGenerating(true);
+              try {
+                  const desc = await callLLaVA(
+                      'You are a cinematographer. Describe this image as a concise cinematic shot description for an AI video generator. Include subject, action, mood, lighting, and style. Output only the description.',
+                      imageDataUrl
+                  );
+                  if (desc.trim()) setSubject(prev => (prev ? `${prev} ${desc.trim()}` : desc.trim()));
+                  else addToast('LLaVA returned no description.', 'warning', 3000);
+              } catch (err) { addToast('LLaVA error: ' + err.message, 'error', 4000); }
+              finally { setIsGenerating(false); }
           };
 
           const handleLLaVASuggest = async () => {
@@ -3423,7 +3662,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
 
                       {/* Footer */}
                       <div className="absolute bottom-12 text-center" style={{color:'#2a2a2a', fontFamily:'ui-monospace,monospace', fontSize:'9px', letterSpacing:'0.3em'}}>
-                          MOKHA FILM SUITE v{APP_VERSION} · DESIGNED &amp; DEVELOPED BY CHARLES EMILSON · SENIOR FILMMAKER
+                          MOKHA FILM SUITE v{APP_VERSION} · DESIGNED &amp; DEVELOPED BY {BRAND.owner.toUpperCase()} · SENIOR FILMMAKER
                       </div>
                   </div>
               );
@@ -3444,13 +3683,14 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
               )}
                {!isFocusMode && <Sidebar />}
                <StoryboardPDF />
-               <div className="flex-1 flex flex-col h-full overflow-hidden p-4">
+               <div ref={viewRootRef} className="flex-1 flex flex-col h-full overflow-hidden p-4">
                {currentView === 'dashboard' ? (
                   <div className="max-w-6xl mx-auto space-y-8 w-full overflow-y-auto custom-scrollbar pr-2">
                       <header className="flex flex-col md:flex-row md:items-center justify-between space-y-4 md:space-y-0 pb-6 border-b border-border-light dark:border-border-dark">
                           <div>
                               <h1 className="text-2xl md:text-3xl font-bold text-primary">{t('dashboard')}</h1>
                               <p className="text-textMuted-light dark:text-textMuted-dark text-sm mt-1">{t('manageProjects')}</p>
+                              <p className="text-primary/80 text-[11px] font-semibold tracking-wide mt-1">{BRAND.app} v{APP_VERSION} · {BRAND.byline}</p>
                           </div>
                           <div className="flex items-center space-x-2 flex-wrap justify-end gap-y-2">
                               <input type="file" ref={fileInputRef} onChange={handleLoadProject} accept=".json,.RE" className="hidden" />
@@ -3500,9 +3740,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                   <button onClick={() => {
                                       // Check if user has existing Pro Script Builder projects
                                       try {
-                                          const storageKey = 'mokha_story_projects';
-                                          const data = localStorage.getItem(storageKey);
-                                          const existingProjects = data ? JSON.parse(data) : [];
+                                          const existingProjects = projectStore.getAll('storyProjects');
                                           
                                           if (existingProjects && existingProjects.length > 0) {
                                               setShowProModeEntryModal(true);
@@ -3846,7 +4084,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                                 </span>
                                                 {detectedCharSuggestions.map(name => (
                                                     <button key={name} onClick={() => {
-                                                        addGlobalCharacter && setNewCharData && setNewCharData({ name, role: 'Character', appearance: '' });
+                                                        addGlobalCharacter && setNewCharData && setNewCharData({ name, role: 'Character', appearance: '', color: '' });
                                                         // Quick-add to global characters
                                                         setGlobalCharacters(prev => {
                                                             if (prev.find(c => c.name === name)) return prev;
@@ -4599,7 +4837,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                           </div>
                                           {/* Script toolbar — row 2: export actions */}
                                           <div className="grid grid-cols-5 gap-1.5 mb-2 shrink-0">
-                                              <button onClick={openExportModal} disabled={isExportingPDF} className={`text-[10px] bg-primary hover:bg-primaryHover text-white px-2 py-2 rounded-lg transition-all border border-primary flex items-center justify-center gap-1.5 font-bold uppercase tracking-wider shadow-sm ${isExportingPDF ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                                              <button onClick={() => openRoomView('export-studio', { source: { kind: 'shots', projectId: activeProjectId } })} onContextMenu={(e) => { e.preventDefault(); openExportModal(); }} disabled={isExportingPDF} data-export-studio-button="true" title="Export Studio — lay out PDF / Word / text (right-click for quick PDF)" className={`text-[10px] bg-primary hover:bg-primaryHover text-white px-2 py-2 rounded-lg transition-all border border-primary flex items-center justify-center gap-1.5 font-bold uppercase tracking-wider shadow-sm ${isExportingPDF ? 'opacity-50 cursor-not-allowed' : ''}`}>
                                                   {isExportingPDF ? <Icon name="Timer" size={12} className="animate-spin" /> : <Icon name="FileDown" size={12} />}
                                                   <span>PDF</span>
                                               </button>
@@ -4802,6 +5040,13 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                        <label className="text-xs text-textMuted-light dark:text-textMuted-dark mb-1 block font-bold uppercase tracking-wider">Appearance</label>
                                        <input value={newCharData.appearance} onChange={e => setNewCharData({...newCharData, appearance: e.target.value})} placeholder="e.g., short blue hair..." className="w-full bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark text-textMain-light dark:text-textMain-dark rounded-lg p-2 text-sm focus:border-accent outline-none shadow-sm" onKeyDown={e => { if(e.key === 'Enter') addGlobalCharacter(); }} />
                                    </div>
+                                   <div>
+                                       <label className="text-xs text-textMuted-light dark:text-textMuted-dark mb-1 block font-bold uppercase tracking-wider">Script color</label>
+                                       <div className="flex items-center gap-2">
+                                           <input type="color" value={newCharData.color || paletteColorForName(newCharData.name || 'A')} onChange={e => setNewCharData({ ...newCharData, color: e.target.value })} className="w-10 h-9 rounded-lg border border-border-light dark:border-border-dark bg-transparent cursor-pointer" />
+                                           <span className="text-xs text-textMuted-light dark:text-textMuted-dark">Used in Export Studio, Pro Script and tags</span>
+                                       </div>
+                                   </div>
                                    <div className="pt-2">
                                        <button onClick={addGlobalCharacter} disabled={!newCharData.name.trim()} className="w-full bg-accent/10 dark:bg-accent/20 text-accent hover:bg-accent/20 dark:hover:bg-accent/30 px-4 py-2 rounded-lg text-sm font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed border border-accent/30 dark:border-transparent shadow-sm">{t('addCharacter')}</button>
                                    </div>
@@ -4813,7 +5058,29 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                    ) : (
                                        globalCharacters.map(char => (
                                            <div key={char.id} className="flex flex-col gap-2 bg-input-light dark:bg-input-dark p-3 rounded-xl border border-border-light dark:border-border-dark shadow-sm group relative">
-                                               <div className="flex items-center justify-between">
+                                               <div className="flex items-center justify-between pr-6 gap-2">
+                                                   <label className="relative w-10 h-10 shrink-0 cursor-pointer" title="Square avatar">
+                                                       {char.avatar
+                                                           ? <img src={char.avatar} alt="" className="w-10 h-10 rounded-lg object-cover border border-border-light dark:border-border-dark" />
+                                                           : <span className="w-10 h-10 rounded-lg flex items-center justify-center text-xs font-black text-black border border-border-light dark:border-border-dark" style={{ background: char.color || colorForCharacter(char.name) || paletteColorForName(char.name) }}>{String(char.name || '?').slice(0, 1).toUpperCase()}</span>}
+                                                       <input
+                                                           type="file"
+                                                           accept="image/*"
+                                                           className="hidden"
+                                                           onChange={async (e) => {
+                                                               const file = e.target.files?.[0];
+                                                               e.target.value = '';
+                                                               if (!file) return;
+                                                               try {
+                                                                   const dataUrl = await cropAvatarFile(file);
+                                                                   updateGlobalCharacter(char.id, 'avatar', dataUrl);
+                                                               } catch (err) {
+                                                                   addToast(err.message || 'Could not crop avatar', 'error');
+                                                               }
+                                                           }}
+                                                       />
+                                                   </label>
+                                                   <input type="color" title="Script color" value={char.color || colorForCharacter(char.name) || paletteColorForName(char.name)} onChange={e => updateGlobalCharacter(char.id, 'color', e.target.value)} className="w-7 h-7 rounded border border-border-light dark:border-border-dark bg-transparent cursor-pointer shrink-0" />
                                                    <input value={char.name} onChange={e => updateGlobalCharacter(char.id, 'name', e.target.value)} className="w-1/2 bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-accent text-textMain-light dark:text-textMain-dark p-1 text-sm font-bold outline-none" placeholder="Name"/>
                                                    <input value={char.role} onChange={e => updateGlobalCharacter(char.id, 'role', e.target.value)} className="w-1/2 bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-accent text-textMuted-light dark:text-textMuted-dark p-1 text-sm outline-none ml-2" placeholder="Role"/>
                                                </div>
@@ -4851,6 +5118,13 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                        <label className="text-xs text-textMuted-light dark:text-textMuted-dark mb-1 block font-bold uppercase tracking-wider">{t('description')}</label>
                                        <input value={newLocData.description} onChange={e => setNewLocData({...newLocData, description: e.target.value})} placeholder="e.g., Metallic corridors..." className="w-full bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark text-textMain-light dark:text-textMain-dark rounded-lg p-2 text-sm focus:border-amber-500 outline-none shadow-sm" onKeyDown={e => { if(e.key === 'Enter') addGlobalLocation(); }} />
                                    </div>
+                                   <div>
+                                       <label className="text-xs text-textMuted-light dark:text-textMuted-dark mb-1 block font-bold uppercase tracking-wider">Script color</label>
+                                       <div className="flex items-center gap-2">
+                                           <input type="color" value={newLocData.color || paletteColorForName(newLocData.name || 'LOC')} onChange={e => setNewLocData({ ...newLocData, color: e.target.value })} className="w-10 h-9 rounded-lg border border-border-light dark:border-border-dark bg-transparent cursor-pointer" />
+                                           <span className="text-xs text-textMuted-light dark:text-textMuted-dark">Used on scene headings everywhere</span>
+                                       </div>
+                                   </div>
                                    <div className="pt-2">
                                        <button onClick={addGlobalLocation} disabled={!newLocData.name.trim()} className="w-full bg-amber-50 dark:bg-amber-600/20 text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-600/30 px-4 py-2 rounded-lg text-sm font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed border border-amber-200 dark:border-transparent shadow-sm">{t('addLocation')}</button>
                                    </div>
@@ -4862,7 +5136,10 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                    ) : (
                                        globalLocations.map(loc => (
                                            <div key={loc.id} className="flex flex-col gap-2 bg-input-light dark:bg-input-dark p-3 rounded-xl border border-border-light dark:border-border-dark shadow-sm group relative">
-                                               <input value={loc.name} onChange={e => updateGlobalLocation(loc.id, 'name', e.target.value)} className="w-3/4 bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-amber-500 text-textMain-light dark:text-textMain-dark p-1 text-sm font-bold outline-none" placeholder="Name"/>
+                                               <div className="flex items-center gap-2 pr-6">
+                                                   <input type="color" title="Script color" value={loc.color || colorForLocation(loc.name) || paletteColorForName(loc.name)} onChange={e => updateGlobalLocation(loc.id, 'color', e.target.value)} className="w-7 h-7 rounded border border-border-light dark:border-border-dark bg-transparent cursor-pointer shrink-0" />
+                                                   <input value={loc.name} onChange={e => updateGlobalLocation(loc.id, 'name', e.target.value)} className="flex-1 bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-amber-500 text-textMain-light dark:text-textMain-dark p-1 text-sm font-bold outline-none" placeholder="Name"/>
+                                               </div>
                                                <input value={loc.description} onChange={e => updateGlobalLocation(loc.id, 'description', e.target.value)} className="w-full bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-amber-500 text-textMuted-light dark:text-textMuted-dark p-1 text-sm outline-none" placeholder="Detailed description"/>
                                                <button onClick={() => removeGlobalLocation(loc.id)} className="absolute top-2 right-2 text-textMuted-light hover:text-red-500 dark:text-textMuted-dark dark:hover:text-red-400 p-1 opacity-0 group-hover:opacity-100 transition-opacity bg-panel-light dark:bg-panel-dark rounded"><Icon name="Trash2" size={14} /></button>
                                            </div>
@@ -5242,11 +5519,18 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                            <div className="p-4 border-b border-border-light dark:border-border-dark flex items-center justify-between bg-input-light dark:bg-input-dark/50">
                                <h2 className="text-lg font-bold text-textMain-light dark:text-textMain-dark flex items-center space-x-2">
                                    <Icon name="FileDown" size={20} className="text-primary" />
-                                   <span>Export PDF Storyboard</span>
+                                   <span>Quick PDF Storyboard</span>
                                </h2>
                                <button onClick={() => setShowExportModal(false)} className="text-textMuted-light dark:text-textMuted-dark hover:text-textMain-light dark:hover:text-textMain-dark"><Icon name="X" size={20} /></button>
                            </div>
                            <div className="p-6 overflow-y-auto custom-scrollbar flex flex-col space-y-4">
+                               <button onClick={() => { setShowExportModal(false); openRoomView('export-studio', { source: { kind: 'shots', projectId: activeProjectId } }); }} className="flex items-center gap-3 p-3 rounded-xl border border-primary/40 bg-primary/10 hover:bg-primary/20 text-left transition-colors">
+                                   <Icon name="Layers" size={18} className="text-primary shrink-0" />
+                                   <span className="flex flex-col">
+                                       <span className="text-sm font-bold text-textMain-light dark:text-textMain-dark">Open in Export Studio</span>
+                                       <span className="text-[11px] text-textMuted-light dark:text-textMuted-dark">Full layout control, images, fonts, Word and text export — stays linked to this project.</span>
+                                   </span>
+                               </button>
                                <div className="flex flex-col space-y-1.5">
                                    <label className="text-xs font-bold text-textMuted-light dark:text-textMuted-dark uppercase tracking-wider">Document Title</label>
                                    <input value={pdfConfig.title} onChange={e => setPdfConfig({...pdfConfig, title: e.target.value})} className="w-full bg-input-light dark:bg-input-dark border border-border-light dark:border-border-dark text-textMain-light dark:text-textMain-dark rounded-lg p-2 text-sm focus:ring-1 focus:ring-primary outline-none shadow-sm" />
@@ -5550,7 +5834,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                    <Icon name="Layout" size={20} className="text-violet-500" />
                                    Storyboard Import
                                </h2>
-                               <button onClick={() => { setShowStoryboardPromptModal(false); s}} className="text-textMuted-light dark:text-textMuted-dark hover:text-textMain-light dark:hover:text-textMain-dark"><Icon name="X" size={20} /></button>
+                               <button onClick={() => { setShowStoryboardPromptModal(false); }} className="text-textMuted-light dark:text-textMuted-dark hover:text-textMain-light dark:hover:text-textMain-dark"><Icon name="X" size={20} /></button>
                            </div>
                            <div className="p-5 flex flex-col gap-4">
                                <div className="flex gap-4">
@@ -5968,10 +6252,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                        <span className="font-bold text-primary">
                                            {(() => {
                                                try {
-                                                   const storageKey = 'mokha_story_projects';
-                                                   const data = localStorage.getItem(storageKey);
-                                                   const projects = data ? JSON.parse(data) : [];
-                                                   return projects ? projects.length : 0;
+                                                   return projectStore.getAll('storyProjects').length;
                                                } catch (error) {
                                                    return 0;
                                                }
@@ -6083,7 +6364,13 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        setSubject, setSelections, setCurrentView,
                        setShowStoryEngineModal, setShowPromptLibraryModal,
                        storyData, setStoryData,
-                       subject,
+                       subject, selections, shots, videoPlatform, chainMode,
+                       setChainMode, setChainBase, buildChainShot1, handleChainAddShot, loadSequenceTemplate,
+                       setShotifyMode, setContinuityLocks, updateActiveShots, toggleShotLock, colorTagShot,
+                       setFrFind, setFrReplace, setFrScope, SEQUENCE_TEMPLATES,
+                       setShowChainModal, setShowRhythm, setShowGenreDNA, setShowFindReplace,
+                       setShowSettings, setShowSequenceTemplates, setShowContinuityLock,
+                       setShowApiSettingsModal, openCtxMenu,
                        saveToHistory,
                        editingIndex,
                        handleCreateProject: () => {
@@ -6106,13 +6393,14 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        else if (cmd === 'library') setShowPromptLibraryModal(true);
                        else if (cmd === 'story') setShowStoryEngineModal(true);
                        else if (cmd === 'newProject') handleCreateProject();
-                       else if (cmd === 'newScene') addScene && addScene();
+                       else if (cmd === 'newScene') createNewScene();
                        else if (cmd === 'toggleTheme') setIsDarkMode(p => !p);
                        else if (cmd === 'focusMode') setIsFocusMode(p => !p);
                        else if (cmd === 'switchProject') { setActiveProjectId(arg); setCurrentView('editor'); }
                        else if (cmd === 'switchScene') setActiveSceneId(arg);
                        else if (cmd === 'exportPDF') handleExportPDF && handleExportPDF();
-                       else if (cmd === 'exportJSON') handleExportJSON && handleExportJSON();
+                       else if (cmd === 'exportJSON') handleExportJSON();
+                       else if (cmd === 'room') openRoomView(arg, { projectId: activeProjectId });
                        else if (cmd === 'copyScript') { const s = generateMovieScript && generateMovieScript(); if(s) navigator.clipboard.writeText(s); }
                        else if (cmd === 'directorBrain') { window.dispatchEvent(new CustomEvent('mokha:openDirectorBrain')); }
                        else if (cmd === 'runCritique') { runFullCritique && runFullCritique(); }
@@ -6122,10 +6410,43 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                    }}
                />
 
+               {/* Independent rooms (Export Studio, Cinema Room, ...) */}
+               <RoomHost
+                   room={activeRoom}
+                   onClose={() => setActiveRoom(null)}
+                   rightInset={browserPanelOpen && browserPanelMode !== 'full' ? `${Math.round((browserPanelMode === 'half' ? 0.5 : browserPanelWidthRatio) * 100)}%` : 0}
+                   context={{
+                       projects,
+                       activeProjectId,
+                       activeSceneId,
+                       addToast,
+                       compileShotPrompt: getFinalPromptText,
+                       confirm: appConfirm,
+                       globalCharacters,
+                       setGlobalCharacters,
+                       globalLocations,
+                       setGlobalLocations,
+                       globalVoiceStyles,
+                       sendTextToAI,
+                       aiTargets: AI_TARGETS,
+                       openStudioBrowser,
+                       videoSettings,
+                       generateVideo: handleVideoPreview
+                   }}
+               />
+
+               {showAiTemplatesModal && (
+                   <AiTemplatesModal
+                       templates={aiTemplates}
+                       onClose={() => setShowAiTemplatesModal(false)}
+                       onSave={(next) => { setAiTemplates(next); saveAiTemplates(next); setShowAiTemplatesModal(false); addToast('AI templates saved ✓', 'success'); }}
+                   />
+               )}
+
                {/* In-app Studio Browser dockable panel */}
                {browserPanelOpen && (
                    <div
-                       className="fixed inset-y-0 right-0 z-[9200] flex pointer-events-none"
+                       className={`fixed inset-y-0 right-0 z-[9200] flex pointer-events-none ${activeRoom ? 'bg-base-light dark:bg-base-dark' : ''}`}
                        style={{
                            width: browserPanelMode === 'full'
                                ? '100%'
@@ -6143,10 +6464,12 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                key="studio-browser-panel"
                                initialUrl={(studioBrowserSeed && studioBrowserSeed.url) || STUDIO_BROWSER_SITES[0].url}
                                seedPrompt={(studioBrowserSeed && studioBrowserSeed.promptText) || ''}
+                               skipInitialNavigate={!!studioBrowserSeed && studioBrowserSeed.navigate === false}
+                               seedNonce={studioBrowserSeed ? studioBrowserSeed.nonce : 0}
                                getPromptText={getStudioBrowserPromptText}
                                panelMode={browserPanelMode}
                                onPanelModeChange={handleBrowserPanelModeChange}
-                               onSendToEditor={handleSendBrowserTextToEditor}
+                               onSendToEditor={(text) => busHandlersRef.current.insertIntoEditor(text)}
                                suspended={browserViewSuspended}
                                onToast={(msg, type) => addToast(msg, type)}
                                onClose={closeStudioBrowser}
@@ -6645,9 +6968,53 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                        </div>
                    );
 
+                   const SubButton = ({ icon, label, onClick, iconClass = 'text-textMuted-light dark:text-textMuted-dark' }) => (
+                       <button role="menuitem" onClick={() => { onClick(); closeCtxMenu(); }}
+                           className="w-full flex items-center gap-2 px-3 py-2 text-xs text-textMain-light dark:text-textMain-dark hover:bg-input-light dark:hover:bg-input-dark transition-colors text-left">
+                           <Icon name={icon} size={11} className={`${iconClass} shrink-0`} /><span className="truncate">{label}</span>
+                       </button>
+                   );
+                   const AiSendItems = ({ getText, submenuKey }) => (
+                       <>
+                           {AI_TARGETS.map(target => (
+                               <MenuItem key={target.id} icon="Send" label={`Send to ${target.label}`} badge={target.id === preferredAiTarget ? 'AI' : undefined}
+                                   action={() => sendTextToAI({ target: target.id, text: getText() })} />
+                           ))}
+                           <SubMenuWrapper submenuKey={submenuKey} trigger={<MenuItem icon="Sparkles" label="Send with Template" hasArrow action={() => {}} />}>
+                               <MenuHeader text={`To ${getAiTarget(preferredAiTarget).label}`} />
+                               {aiTemplates.map(tpl => (
+                                   <SubButton key={tpl.id} icon="Wand2" iconClass="text-primary" label={tpl.label} onClick={() => sendTextToAI({ text: getText(), templateId: tpl.id })} />
+                               ))}
+                               <div className="my-1 border-t border-border-light dark:border-border-dark" />
+                               <SubButton icon="Clipboard" label="Paste only (don't send)" onClick={() => sendTextToAI({ text: getText(), autoSend: false })} />
+                               <SubButton icon="Settings" label="Edit templates…" onClick={() => setShowAiTemplatesModal(true)} />
+                           </SubMenuWrapper>
+                       </>
+                   );
+
                    const menuWidth = 220;
                    const menuLeft = Math.min(ctxMenu.x, window.innerWidth - menuWidth - 8);
-                   const menuTop = Math.min(ctxMenu.y, window.innerHeight - 400);
+                   const menuTop = Math.max(8, Math.min(ctxMenu.y, window.innerHeight - 400));
+                   // Menus vary in height; flip/shift after layout so every item stays reachable.
+                   const fitCtxMenuToViewport = (el) => {
+                       if (!el) return;
+                       const body = el.querySelector('[data-ctx-menu-body]');
+                       if (!body) return;
+                       const margin = 8;
+                       const available = window.innerHeight - margin * 2;
+                       // offsetHeight ignores open submenus, which overflow sideways by design.
+                       const { scrollTop } = body;
+                       body.style.maxHeight = '';
+                       body.style.overflowY = '';
+                       const natural = body.offsetHeight;
+                       if (natural > available) {
+                           body.style.maxHeight = `${available}px`;
+                           body.style.overflowY = 'auto';
+                           body.scrollTop = scrollTop;
+                       }
+                       const height = Math.min(natural, available);
+                       el.style.top = `${Math.max(margin, Math.min(ctxMenu.y, window.innerHeight - height - margin))}px`;
+                   };
 
                    // Dispatch to correct menu based on type
                    let menuContent = null;
@@ -6748,6 +7115,8 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Lock" label={s.locked ? 'Unlock Shot' : 'Lock Shot'} action={() => toggleShotLock(i)} />
                                <MenuItem icon="Clipboard" label="Copy Prompt" action={() => { fallbackCopy(getFinalPromptText(s), () => addToast('Prompt copied ✓', 'success')); }} />
                                <MenuItem icon="Globe" label="Copy & Open Browser" action={() => { const text = getFinalPromptText(s); fallbackCopy(text, () => { openStudioBrowser(STUDIO_BROWSER_SITES[0].url, text); addToast('Prompt copied — paste in Studio Browser', 'success'); }); }} />
+                               <AiSendItems getText={() => getFinalPromptText(s)} submenuKey="shot-ai" />
+                               <MenuItem icon="Clapperboard" label="Generate in Cinema Room" action={() => openRoomView('cinema-room', { projectId: activeProjectId, prompt: getFinalPromptText(s) })} />
                                <MenuItem icon="MessageSquare" label="Send to MOKHA Agent" action={() => { window.dispatchEvent(new CustomEvent('mokha:sendToAgent', { detail: { text: `Shot ${i+1}: ${getFinalPromptText(s)}`, label: 'shot prompt' } })); closeCtxMenu(); addToast('Sent to MOKHA Agent ✓', 'success'); }} />
                                <MenuItem icon="Zap" label="Copy Shotified Prompt" action={() => { const compressed = shotifyPrompt(s.subject, s.selections, s.sfx, s.bgm, s.dialogues, s.mode || 'video', videoPlatform, s.negativePrompt); fallbackCopy(compressed, () => addToast(`Shotified prompt copied (${videoPlatform}) ✓`, 'success')); }} />
                                <MenuItem icon="Copy" label="Copy Shot" action={() => { copiedShotRef.current = JSON.parse(JSON.stringify(s)); addToast('Shot copied ✓', 'success'); }} />
@@ -6769,6 +7138,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                </div>
                                <MenuItem icon="Edit" label="Rename Scene" action={() => { const n = window.prompt('Rename scene:', sc.name); if (n && n.trim()) renameScene(data.sceneId, n.trim()); }} />
                                <MenuItem icon="Copy" label="Duplicate Scene" action={() => duplicateScene(data.sceneId)} />
+                               <MenuItem icon="Plus" label="Add Scene Before" action={() => { const newScene = { id: Date.now(), name: `Scene ${scIdx + 1}`, shots: [] }; updateActiveProjectScenes(prev => { const next = [...prev]; next.splice(scIdx, 0, newScene); return next; }); setActiveSceneId(newScene.id); }} />
                                <MenuItem icon="Plus" label="Add Scene After" action={() => addSceneAfter(data.sceneId)} />
                                <Divider />
                                <MenuItem icon="ArrowLeft" label="Move Scene Left" action={() => moveSceneLeft(data.sceneId)} disabled={scIdx === 0} />
@@ -6831,6 +7201,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Copy" label="Duplicate Shot" action={() => handleDuplicateShot(i)} />
                                <MenuItem icon="Clipboard" label="Copy Prompt" action={() => fallbackCopy(getFinalPromptText(s), () => addToast('Prompt copied ✓', 'success'))} />
                                <MenuItem icon="Globe" label="Copy & Open Browser" action={() => { const text = getFinalPromptText(s); fallbackCopy(text, () => { openStudioBrowser(STUDIO_BROWSER_SITES[0].url, text); addToast('Prompt copied — paste in Studio Browser', 'success'); }); }} />
+                               <AiSendItems getText={() => getFinalPromptText(s)} submenuKey="filmstrip-ai" />
                                <MenuItem icon="Zap" label="Copy Shotified Prompt" action={() => { const c = shotifyPrompt(s.subject, s.selections, s.sfx, s.bgm, s.dialogues, s.mode || 'video', videoPlatform, s.negativePrompt); fallbackCopy(c, () => addToast('Shotified prompt copied ✓', 'success')); }} />
                                <Divider />
                                <SubMenuWrapper submenuKey="fs-status" trigger={<MenuItem icon="Activity" label="Set Status" hasArrow action={() => {}} />}>
@@ -6973,7 +7344,9 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Clipboard" label="Copy Selected Text" action={() => fallbackCopy(selectedText, () => addToast('Selection copied ✓', 'success'))} disabled={!selectedText} />
                                <MenuItem icon="Zap" label="Copy as Shotified" action={() => { const t = shots.map((sh,i)=>`Shot ${i+1}: ${shotifyPrompt(sh.subject,sh.selections,sh.sfx,sh.bgm,sh.dialogues,sh.mode||'video',videoPlatform,sh.negativePrompt)}`).join('\n\n'); fallbackCopy(t, () => addToast('Shotified script copied ✓', 'success')); }} />
                                <Divider />
-                               <MenuItem icon="FileText" label="Export as PDF" action={() => setShowExportModal(true)} />
+                               <MenuItem icon="FileText" label="Open in Export Studio" action={() => openRoomView('export-studio', { source: { kind: 'shots', projectId: activeProjectId } })} />
+                               <MenuItem icon="FileText" label="Quick Storyboard PDF" action={() => setShowExportModal(true)} />
+                               <AiSendItems getText={() => selectedText || fullScript} submenuKey="output-ai" />
                                <MenuItem icon="MessageSquare" label="Send to MOKHA Agent" action={() => { window.dispatchEvent(new CustomEvent('mokha:sendToAgent', { detail: { text: fullScript.substring(0, 800), label: 'scene script' } })); closeCtxMenu(); addToast('Sent to MOKHA Agent ✓', 'success'); }} />
                                <Divider />
                                <SubMenuWrapper submenuKey="output-director" trigger={<MenuItem icon="Clapperboard" label="Regenerate with Director Style" hasArrow action={() => {}} />}>
@@ -7151,6 +7524,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                </div>
                                <MenuItem icon="Copy" label="Copy Text" action={() => copyDialogueText(index)} />
                                <MenuItem icon="Copy" label="Copy Full" action={() => copyFullDialogue(index)} />
+                               <AiSendItems getText={() => `${d.character ? `${d.character}: ` : ''}${d.text || ''}`} submenuKey="dialogue-ai" />
                                <MenuItem icon="Duplicate" label="Duplicate" action={() => duplicateDialogue(index)} />
                                <MenuItem icon="Edit" label="Edit" action={() => {}} />
                                <MenuItem icon="ArrowUp" label="Move Up" action={() => moveDialogueUp(index)} disabled={index === 0} />
@@ -7210,27 +7584,6 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Trash2" label="Delete from Dialogues" action={() => deleteCharacterFromDialogues(characterName)} danger />
                            </>
                        );
-                   } else if (type === 'scene') {
-                       const { sceneId } = data;
-                       const scene = scenes.find(s => s.id === sceneId);
-                       if (!scene) return null;
-                       const sceneIndex = scenes.findIndex(s => s.id === sceneId);
-                       menuContent = (
-                           <>
-                               <div className="px-3 py-1.5 border-b border-border-light dark:border-border-dark mb-1">
-                                   <span className="text-[9px] font-black uppercase tracking-widest text-textMuted-light dark:text-textMuted-dark">Scene</span>
-                               </div>
-                               <MenuItem icon="Copy" label="Copy Name" action={() => { navigator.clipboard.writeText(scene.name); addToast('✓ Scene name copied', 'success'); closeCtxMenu(); }} />
-                               <MenuItem icon="Duplicate" label="Duplicate" action={() => { duplicateScene(sceneId); closeCtxMenu(); }} />
-                               <MenuItem icon="Plus" label="Add Before" action={() => { const newScene = { id: Date.now(), name: `Scene ${sceneIndex + 1}`, shots: [] }; updateActiveProjectScenes(prev => { const newScenes = [...prev]; newScenes.splice(sceneIndex, 0, newScene); return newScenes; }); setActiveSceneId(newScene.id); addToast('✓ Scene added before', 'success'); closeCtxMenu(); }} />
-                               <MenuItem icon="Plus" label="Add After" action={() => { addSceneAfter(sceneId); closeCtxMenu(); }} />
-                               <MenuItem icon="ArrowUp" label="Move Up" action={() => { if (sceneIndex > 0) { updateActiveProjectScenes(prev => { const newScenes = [...prev]; [newScenes[sceneIndex - 1], newScenes[sceneIndex]] = [newScenes[sceneIndex], newScenes[sceneIndex - 1]]; return newScenes; }); addToast('✓ Scene moved up', 'success'); } closeCtxMenu(); }} disabled={sceneIndex === 0} />
-                               <MenuItem icon="ArrowDown" label="Move Down" action={() => { if (sceneIndex < scenes.length - 1) { updateActiveProjectScenes(prev => { const newScenes = [...prev]; [newScenes[sceneIndex], newScenes[sceneIndex + 1]] = [newScenes[sceneIndex + 1], newScenes[sceneIndex]]; return newScenes; }); addToast('✓ Scene moved down', 'success'); } closeCtxMenu(); }} disabled={sceneIndex === scenes.length - 1} />
-                               <MenuItem icon="Edit" label="Rename" action={() => { const newName = prompt('Enter new scene name:', scene.name); if (newName) { renameScene(sceneId, newName); addToast('✓ Scene renamed', 'success'); } closeCtxMenu(); }} />
-                               <Divider />
-                               <MenuItem icon="Trash2" label="Delete" action={() => { deleteScene(sceneId); closeCtxMenu(); }} danger disabled={scenes.length <= 1} />
-                           </>
-                       );
                    } else if (type === 'action') {
                        const { actionText } = data;
                        menuContent = (
@@ -7242,7 +7595,38 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                <MenuItem icon="Wand2" label="Enhance" action={() => { const enhanced = `${actionText}, cinematic, highly detailed, dramatic lighting`; setSubject(enhanced); addToast('✓ Action enhanced', 'success'); closeCtxMenu(); }} />
                                <MenuItem icon="Sparkles" label="Make Cinematic" action={() => { const cinematic = `${actionText} — shot with dramatic lighting, volumetric rays, 8k resolution`; setSubject(cinematic); addToast('✓ Made cinematic', 'success'); closeCtxMenu(); }} />
                                <Divider />
+                               <AiSendItems getText={() => { const ta = textareaRef.current; const sel = ta ? ta.value.slice(ta.selectionStart, ta.selectionEnd) : ''; return sel.trim() || actionText; }} submenuKey="action-ai" />
+                               <Divider />
                                <MenuItem icon="Trash2" label="Clear" action={() => { setSubject(''); addToast('✓ Action cleared', 'success'); closeCtxMenu(); }} danger />
+                           </>
+                       );
+                   } else if (type === 'text-field') {
+                       const { target } = data;
+                       const hasSelection = !!target.selectedText;
+                       menuContent = (
+                           <>
+                               <div className="px-3 py-1.5 border-b border-border-light dark:border-border-dark mb-1">
+                                   <span className="text-[9px] font-black uppercase tracking-widest text-textMuted-light dark:text-textMuted-dark">{hasSelection ? `Selection · ${target.selectedText.trim().split(/\s+/).filter(Boolean).length} words` : 'Text'}</span>
+                               </div>
+                               <MenuItem icon="Copy" label="Cut" disabled={!hasSelection || target.readOnly} action={() => fallbackCopy(target.selectedText, () => deleteSelection(target))} />
+                               <MenuItem icon="Copy" label="Copy" disabled={!hasSelection} action={() => fallbackCopy(target.selectedText, () => addToast('Copied ✓', 'success', 1500))} />
+                               <MenuItem icon="Clipboard" label="Paste" disabled={target.readOnly} action={async () => {
+                                   try { const clip = await navigator.clipboard.readText(); insertText(target, clip); }
+                                   catch (err) { addToast('Clipboard blocked — use Ctrl+V', 'warning'); }
+                               }} />
+                               <MenuItem icon="AlignLeft" label="Select All" action={() => selectAll(target)} />
+                               <Divider />
+                               <AiSendItems getText={() => textForAI(target)} submenuKey="text-ai" />
+                               {window.electronAPI && window.electronAPI.browser && window.electronAPI.browser.readLastReply && (
+                                   <MenuItem icon="Download" label="Insert last AI reply here" disabled={target.readOnly} action={async () => {
+                                       const result = await window.electronAPI.browser.readLastReply({});
+                                       if (result && result.success && result.text) { insertText(target, result.text); addToast('Inserted the last AI reply ✓', 'success'); }
+                                       else addToast((result && result.error) || 'No AI reply found yet', 'warning');
+                                   }} />
+                               )}
+                               {!activeRoom && (
+                                   <MenuItem icon="Edit2" label="Send to Editor" disabled={!textForAI(target)} action={() => handleSendBrowserTextToEditor(textForAI(target))} />
+                               )}
                            </>
                        );
                    }
@@ -7251,8 +7635,9 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
 
                    return (
                        <div className="fixed z-[99999] animate-fade-in" style={{ left: menuLeft, top: menuTop }}
-                           role="menu" onClick={e => e.stopPropagation()}>
-                           <div className="bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark rounded-xl shadow-2xl py-1.5 w-52 overflow-visible">
+                           role="menu" onClick={e => e.stopPropagation()}
+                           ref={fitCtxMenuToViewport}>
+                           <div data-ctx-menu-body className="bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark rounded-xl shadow-2xl py-1.5 w-52 overflow-visible">
                                {menuContent}
                            </div>
                        </div>
@@ -7435,7 +7820,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
 
                {/* App Version + Designer Credit */}
                <div className="fixed bottom-1 right-2 z-[100] pointer-events-none">
-                   <span className="text-[8px] font-mono text-textMuted-light dark:text-textMuted-dark opacity-25">v{APP_VERSION} · Designed by Charles Emilson</span>
+                   <span className="text-[8px] font-mono text-textMuted-light dark:text-textMuted-dark opacity-25">v{APP_VERSION} · Designed by {BRAND.owner}</span>
                </div>
                </div>
              </div>

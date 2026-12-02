@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { DirectorBrainPanel } from '../director/DirectorBrainPanel';
 import { CharacterArcMapper } from './CharacterArcMapper';
 import { useConfirm } from '../ui/ConfirmDialog';
@@ -7,7 +7,15 @@ import { useToast } from '../ui/ToastProvider';
 import { FastBrain } from '../../engine/directorBrain';
 import { escapeHtml } from '../../engine/format';
 import { ExportEngine, LocalStorageManager, PromptConverter, WritingModeManager } from '../../engine/script';
-import { LocalStorage_Manager } from '../../engine/storage';
+import { openRoom } from '../../core/appBus';
+import { projectStore } from '../../core/projectStore';
+import {
+    characterColorMap as buildCharacterColorMap,
+    colorForType,
+    setHighlightEnabled,
+    setParentheticalPlacement,
+    useScriptStyles,
+} from '../../core/scriptStyles';
 
 // ── Pro Script Builder Component ────────────────────────────────────────────────
 
@@ -45,6 +53,8 @@ import { LocalStorage_Manager } from '../../engine/storage';
 
             // ── Project Management State ────────────────────────────────────────────────
             const [currentProject, setCurrentProject] = useState(null);
+            const currentProjectRef = useRef(currentProject);
+            currentProjectRef.current = currentProject;
             const [projectTitle, setProjectTitle] = useState('');
             const [projectAuthor, setProjectAuthor] = useState('');
             const [showSaveDialog, setShowSaveDialog] = useState(false);
@@ -816,6 +826,7 @@ import { LocalStorage_Manager } from '../../engine/storage';
                 const result = LocalStorageManager.saveProject(projectData);
                 
                 if (result.success) {
+                    currentProjectRef.current = { ...projectData, id: result.projectId };
                     setCurrentProject({ ...projectData, id: result.projectId });
                     setSaveMessage('✓ Project saved successfully');
                     setTimeout(() => setSaveMessage(''), 3000);
@@ -830,6 +841,29 @@ import { LocalStorage_Manager } from '../../engine/storage';
                 
                 setIsSaving(false);
                 setShowSaveDialog(false);
+                return result.success ? result.projectId : null;
+            };
+
+            // Export Studio edits the saved project; reload it here so both stay in step.
+            const editorStateRef = useRef(null);
+            editorStateRef.current = { projectTitle, projectAuthor, characterArcs, synopsis };
+            useEffect(() => projectStore.subscribe('storyProjects', (event) => {
+                if (event.origin !== 'export-studio') return;
+                const id = currentProjectRef.current?.id;
+                if (!id || !(event.ids || []).includes(String(id))) return;
+                const project = LocalStorageManager.loadProject(id);
+                if (!project || !project.script) return;
+                setScript(project.script);
+                setCurrentProject(prev => ({ ...(prev || {}), ...project }));
+                const st = editorStateRef.current;
+                setLastSavedState(JSON.stringify({ script: project.script, projectTitle: st.projectTitle, projectAuthor: st.projectAuthor, characterArcs: st.characterArcs, synopsis: st.synopsis }));
+                setHasUnsavedChanges(false);
+            }), []);
+
+            const openExportStudio = () => {
+                const projectId = saveCurrentProject();
+                if (!projectId) return;
+                openRoom('export-studio', { source: { kind: 'pro', projectId } });
             };
 
             const handleLoadProject = async (projectId) => {
@@ -888,82 +922,39 @@ import { LocalStorage_Manager } from '../../engine/storage';
             };
 
             const handleDeleteProject = async (projectId) => {
-                // Check if it's a Pro Builder project (proj_*) or Pro Library project (project-*)
-                if (projectId.startsWith('proj_')) {
-                    // Pro Builder project - delete from local state
-                    const project = projects.find(p => p.id === projectId);
-                    if (!project) return;
-                    
-                    const confirmed = await appConfirm(
-                        `Delete '${project.name}'? All scenes and shots will be lost.`,
-                        { confirmLabel: 'Delete Project' }
-                    );
-                    
-                    if (confirmed) {
-                        setProjects(prev => prev.filter(p => p.id !== projectId));
-                        if (activeProjectId === projectId) {
-                            setActiveProjectId(projects.find(p => p.id !== projectId)?.id || null);
-                        }
-                        setSaveMessage('✓ Project deleted successfully');
-                        setTimeout(() => setSaveMessage(''), 3000);
-                    }
+                const project = LocalStorageManager.loadProject(projectId);
+                if (!project) return;
+
+                const confirmed = await confirm(
+                    `Delete '${project.title}'? This cannot be undone.`,
+                    { confirmLabel: 'Delete Project' }
+                );
+                if (!confirmed) return;
+
+                const result = LocalStorageManager.deleteProject(projectId);
+                if (result.success) {
+                    if (currentProject && currentProject.id === projectId) setCurrentProject(null);
+                    setShowProjectLibrary(false);
+                    setTimeout(() => setShowProjectLibrary(true), 100);
+                    setSaveMessage('✓ Project deleted successfully');
+                    setTimeout(() => setSaveMessage(''), 3000);
                 } else {
-                    // Pro Library project - use LocalStorage_Manager
-                    const project = LocalStorage_Manager.loadProjectById(projectId);
-                    if (!project) return;
-                    
-                    const confirmed = await appConfirm(
-                        `Delete '${project.title}'? This cannot be undone.`,
-                        { confirmLabel: 'Delete Project' }
-                    );
-                    
-                    if (confirmed) {
-                        try {
-                            const success = LocalStorage_Manager.deleteProject(projectId);
-                            if (success) {
-                                setShowProjectLibrary(false);
-                                setTimeout(() => setShowProjectLibrary(true), 100);
-                                setSaveMessage('✓ Project deleted successfully');
-                                setTimeout(() => setSaveMessage(''), 3000);
-                            }
-                        } catch (error) {
-                            console.error('Error deleting project:', error);
-                            setSaveMessage(`✗ Failed to delete project: ${error.message}`);
-                            setTimeout(() => setSaveMessage(''), 5000);
-                        }
-                    }
+                    setSaveMessage(`✗ Failed to delete project: ${result.error}`);
+                    setTimeout(() => setSaveMessage(''), 5000);
                 }
             };
 
             const handleDuplicateProject = (projectId) => {
-                // Check if it's a Pro Builder project (proj_*) or Pro Library project (project-*)
-                if (projectId.startsWith('proj_')) {
-                    // Pro Builder project - duplicate from local state
-                    const project = projects.find(p => p.id === projectId);
-                    if (!project) return;
-                    
-                    const copy = JSON.parse(JSON.stringify(project));
-                    copy.id = `proj_${Date.now()}`;
-                    copy.name = `${project.name} (Copy)`;
-                    
-                    setProjects(prev => [...prev, copy]);
-                    setSaveMessage(`✓ Project duplicated: ${copy.name}`);
+                try {
+                    const duplicatedProject = LocalStorageManager.duplicateProject(projectId);
+                    setShowProjectLibrary(false);
+                    setTimeout(() => setShowProjectLibrary(true), 100);
+                    setSaveMessage(`✓ Project duplicated: ${duplicatedProject.title}`);
                     setTimeout(() => setSaveMessage(''), 3000);
-                } else {
-                    // Pro Library project - use LocalStorage_Manager
-                    try {
-                        const duplicatedProject = LocalStorage_Manager.duplicateProject(projectId);
-                        
-                        setShowProjectLibrary(false);
-                        setTimeout(() => setShowProjectLibrary(true), 100);
-                        
-                        setSaveMessage(`✓ Project duplicated: ${duplicatedProject.title}`);
-                        setTimeout(() => setSaveMessage(''), 3000);
-                    } catch (error) {
-                        console.error('Error duplicating project:', error);
-                        setSaveMessage(`✗ Failed to duplicate project: ${error.message}`);
-                        setTimeout(() => setSaveMessage(''), 5000);
-                    }
+                } catch (error) {
+                    console.error('Error duplicating project:', error);
+                    setSaveMessage(`✗ Failed to duplicate project: ${error.message}`);
+                    setTimeout(() => setSaveMessage(''), 5000);
                 }
             };
 
@@ -1591,7 +1582,7 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                             break;
                         case 'pdf':
                             const html = formatForPDF(project);
-                            html2pdf()
+                            window.html2pdf()
                                 .from(html)
                                 .set({
                                     margin: 10,
@@ -2046,28 +2037,22 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
             // ── Story Output Panel Component ────────────────────────────────────────────────
             const StoryOutputPanel = ({ script, blueprint, characterArcs, synopsis, onSynopsisChange, onClose }) => {
                 const [viewMode, setViewMode] = useState('screenplay');
-                const [showCharacterHighlight, setShowCharacterHighlight] = useState(true);
+                const scriptStyles = useScriptStyles();
+                const showCharacterHighlight = scriptStyles.highlightEnabled !== false;
                 const [isEditingSynopsis, setIsEditingSynopsis] = useState(false);
                 const [editedSynopsis, setEditedSynopsis] = useState(synopsis);
                 const [hoveredCharacter, setHoveredCharacter] = useState(null);
-
-                // Character highlight colors (8 distinct colors, cycling)
-                const CHARACTER_COLORS = [
-                    '#fbbf24',  // Amber
-                    '#60a5fa',  // Blue
-                    '#34d399',  // Emerald
-                    '#f87171',  // Red
-                    '#a78bfa',  // Violet
-                    '#fb923c',  // Orange
-                    '#4ade80',  // Green
-                    '#06b6d4',  // Cyan
-                ];
 
                 // Extract all character names from dialogue blocks
                 const getCharacterNames = () => {
                     const names = new Set();
                     script.scenes.forEach(scene => {
                         scene.shots.forEach(shot => {
+                            if (shot.elements) {
+                                shot.elements.forEach((el) => {
+                                    if (el.type === 'dialogue' && el.characterName) names.add(el.characterName.toUpperCase());
+                                });
+                            }
                             if (shot.dialogueBlocks) {
                                 shot.dialogueBlocks.forEach(db => {
                                     if (db.character) {
@@ -2081,10 +2066,7 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                 };
 
                 const characterNames = getCharacterNames();
-                const characterColorMap = {};
-                characterNames.forEach((name, idx) => {
-                    characterColorMap[name] = CHARACTER_COLORS[idx % CHARACTER_COLORS.length];
-                });
+                const characterColorMap = buildCharacterColorMap(characterNames, scriptStyles);
 
                 const escapeHtml = (value) => String(value)
                     .replace(/&/g, '&amp;')
@@ -2115,6 +2097,9 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
 
                     return highlightedText;
                 };
+
+                const typeTint = (type) => (showCharacterHighlight ? (colorForType(type, scriptStyles) || undefined) : undefined);
+                const besideParen = scriptStyles.parentheticalPlacement === 'beside';
 
                 const calculateStats = () => {
                     let wordCount = 0;
@@ -2196,22 +2181,34 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                         });
                                     } else if (element.type === 'dialogue') {
                                         if (element.characterName) {
-                                            lines.push({
-                                                type: 'character',
-                                                text: element.characterName.toUpperCase(),
-                                                sceneIdx,
-                                                shotIdx,
-                                                elementIdx
-                                            });
-                                        }
-                                        if (element.parenthetical) {
-                                            lines.push({
-                                                type: 'parenthetical',
-                                                text: `(${element.parenthetical})`,
-                                                sceneIdx,
-                                                shotIdx,
-                                                elementIdx
-                                            });
+                                            const cue = element.characterName.toUpperCase();
+                                            const paren = element.parenthetical ? `(${element.parenthetical})` : '';
+                                            if (besideParen && paren) {
+                                                lines.push({
+                                                    type: 'character',
+                                                    text: `${cue}  ${paren}`,
+                                                    sceneIdx,
+                                                    shotIdx,
+                                                    elementIdx
+                                                });
+                                            } else {
+                                                lines.push({
+                                                    type: 'character',
+                                                    text: cue,
+                                                    sceneIdx,
+                                                    shotIdx,
+                                                    elementIdx
+                                                });
+                                                if (paren) {
+                                                    lines.push({
+                                                        type: 'parenthetical',
+                                                        text: paren,
+                                                        sceneIdx,
+                                                        shotIdx,
+                                                        elementIdx
+                                                    });
+                                                }
+                                            }
                                         }
                                         if (element.dialogue) {
                                             lines.push({
@@ -2254,22 +2251,33 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                             // Backward compatibility: old format (dialogueBlocks)
                             if (shot.dialogueBlocks) {
                                 shot.dialogueBlocks.forEach((db, dbIdx) => {
-                                    lines.push({
-                                        type: 'character',
-                                        text: db.character.toUpperCase(),
-                                        sceneIdx,
-                                        shotIdx,
-                                        dbIdx
-                                    });
-
-                                    if (db.parenthetical) {
+                                    const cue = db.character.toUpperCase();
+                                    const paren = db.parenthetical ? `(${db.parenthetical})` : '';
+                                    if (besideParen && paren) {
                                         lines.push({
-                                            type: 'parenthetical',
-                                            text: `(${db.parenthetical})`,
+                                            type: 'character',
+                                            text: `${cue}  ${paren}`,
                                             sceneIdx,
                                             shotIdx,
                                             dbIdx
                                         });
+                                    } else {
+                                        lines.push({
+                                            type: 'character',
+                                            text: cue,
+                                            sceneIdx,
+                                            shotIdx,
+                                            dbIdx
+                                        });
+                                        if (paren) {
+                                            lines.push({
+                                                type: 'parenthetical',
+                                                text: paren,
+                                                sceneIdx,
+                                                shotIdx,
+                                                dbIdx
+                                            });
+                                        }
                                     }
 
                                     lines.push({
@@ -2317,7 +2325,7 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                     Prose
                                 </button>
                                 <button
-                                    onClick={() => setShowCharacterHighlight(!showCharacterHighlight)}
+                                    onClick={() => setHighlightEnabled(!showCharacterHighlight)}
                                     className={`px-3 py-1 rounded text-sm font-semibold border ${
                                         showCharacterHighlight
                                             ? 'border-primary bg-primary/10'
@@ -2325,6 +2333,17 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                     }`}
                                 >
                                     Highlight
+                                </button>
+                                <button
+                                    onClick={() => setParentheticalPlacement(besideParen ? 'below' : 'beside')}
+                                    className={`px-3 py-1 rounded text-sm font-semibold border ${
+                                        besideParen
+                                            ? 'border-primary bg-primary/10'
+                                            : 'border-border-light dark:border-border-dark'
+                                    }`}
+                                    title="Put parentheticals beside or below the character name"
+                                >
+                                    {besideParen ? 'Paren beside' : 'Paren below'}
                                 </button>
                                 {onClose && (
                                     <button
@@ -2467,11 +2486,13 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                                 <div 
                                                     key={idx} 
                                                     className="text-textMuted-light dark:text-textMuted-dark whitespace-pre-wrap"
+                                                    style={{ color: typeTint('action') }}
                                                     dangerouslySetInnerHTML={{ __html: highlightedText }}
                                                 />
                                             );
                                         } else if (line.type === 'character') {
-                                            const color = characterColorMap[line.text];
+                                            const cueName = String(line.text || '').split(/\s{2,}|\s*\(/)[0].trim().toUpperCase();
+                                            const color = characterColorMap[cueName] || typeTint('character');
                                             return (
                                                 <div 
                                                     key={idx} 
@@ -2483,13 +2504,13 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                             );
                                         } else if (line.type === 'parenthetical') {
                                             return (
-                                                <div key={idx} className="text-center text-textMuted-light dark:text-textMuted-dark italic">
+                                                <div key={idx} className="text-center text-textMuted-light dark:text-textMuted-dark italic" style={{ color: typeTint('parenthetical') }}>
                                                     {line.text}
                                                 </div>
                                             );
                                         } else if (line.type === 'dialogue') {
                                             return (
-                                                <div key={idx} className="text-center max-w-md mx-auto whitespace-pre-wrap">
+                                                <div key={idx} className="text-center max-w-md mx-auto whitespace-pre-wrap" style={{ color: typeTint('dialogue') }}>
                                                     {line.text}
                                                 </div>
                                             );
@@ -3329,8 +3350,17 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                     <span className="hidden md:inline">Preview</span>
                                 </button>
                                 <button 
+                                    onClick={openExportStudio}
+                                    title="Open Export Studio — lay out the screenplay as PDF / Word, linked to this script"
+                                    data-pro-export-studio="true"
+                                    className="flex-1 md:flex-none px-2 md:px-3 py-1 md:py-2 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 flex items-center gap-1 md:gap-2 text-xs md:text-sm font-bold"
+                                >
+                                    <Icon name="FileDown" size={14} />
+                                    <span className="hidden md:inline">Export Studio</span>
+                                </button>
+                                <button 
                                     onClick={() => setShowExportModal(true)}
-                                    title="Export Project"
+                                    title="Quick export (prompt, text, markdown)"
                                     className="flex-1 md:flex-none px-2 md:px-3 py-1 md:py-2 rounded-lg bg-input-light dark:bg-input-dark border border-border-light dark:border-border-dark hover:border-primary/50 flex items-center gap-1 md:gap-2 text-xs md:text-sm font-semibold"
                                 >
                                     <Icon name="Download" size={14} />
@@ -3738,7 +3768,7 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                 <button onClick={() => ExportEngine.exportTXT(script, blueprint)} className="flex-1 md:flex-none px-2 md:px-4 py-1 md:py-2 rounded-lg border border-border-light dark:border-border-dark hover:bg-panel-light dark:hover:bg-panel-dark text-xs md:text-sm font-semibold">
                                     TXT
                                 </button>
-                                <button onClick={() => ExportEngine.exportPDF(script, blueprint)} className="flex-1 md:flex-none px-2 md:px-4 py-1 md:py-2 rounded-lg border border-border-light dark:border-border-dark hover:bg-panel-light dark:hover:bg-panel-dark text-xs md:text-sm font-semibold">
+                                <button onClick={openExportStudio} title="Lay out and export in Export Studio" className="flex-1 md:flex-none px-2 md:px-4 py-1 md:py-2 rounded-lg border border-border-light dark:border-border-dark hover:bg-panel-light dark:hover:bg-panel-dark text-xs md:text-sm font-semibold">
                                     PDF
                                 </button>
                                 <button onClick={onClose} className="flex-1 md:flex-none px-2 md:px-4 py-1 md:py-2 rounded-lg border border-border-light dark:border-border-dark hover:bg-panel-light dark:hover:bg-panel-dark text-xs md:text-sm font-semibold">
@@ -4303,10 +4333,7 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                             setGlobalCharacters: (updater) => {
                                                 // Update characters in blueprint
                                                 const newCharacters = typeof updater === 'function' ? updater(blueprint?.characters || []) : updater;
-                                                setBlueprint(prev => ({
-                                                    ...prev,
-                                                    characters: newCharacters
-                                                }));
+                                                setBlueprintCharacters(newCharacters);
                                             }
                                         }}
                                         selectedShotId={selectedShotId}
