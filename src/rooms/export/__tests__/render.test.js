@@ -9,7 +9,7 @@ import { renderText } from '../render/text';
 import { renderFountain } from '../render/fountain';
 import { renderMarkdown } from '../render/markdown';
 import { buildDocx, docxBytes } from '../render/docx';
-import { buildPrintHtml } from '../render/pdf';
+import { buildPrintHtml, collectPrintAssetIds } from '../render/pdf';
 
 const unzip = (bytes) => {
     const files = unzipSync(bytes);
@@ -124,5 +124,27 @@ describe('print html', () => {
         expect((html.match(/class="page"/g) || []).length).toBe(layout.pages.length);
         expect(html).toContain('They found us.');
         expect(html).toContain('font-size:12pt');
+    });
+
+    test('collectPrintAssetIds includes brand logo alongside story images', () => {
+        const doc = screenplayDoc();
+        doc.images = [createImage('story-img', { page: 0, x: 10, y: 10, w: 40, h: 30 })];
+        doc.brand = { ...doc.brand, logo: { ...(doc.brand?.logo || {}), assetId: 'brand-logo-9' } };
+        const ids = collectPrintAssetIds(doc);
+        expect(ids).toEqual(expect.arrayContaining(['story-img', 'brand-logo-9']));
+        expect(ids).toHaveLength(2);
+    });
+
+    test('print html resolves brand logo through assetUrl', () => {
+        const doc = screenplayDoc();
+        doc.brand = {
+            ...(doc.brand || {}),
+            enabled: true,
+            logo: { assetId: 'brand-logo-9', showOnTitle: true, showOnPages: false, placement: 'title-above', size: 'L' },
+            titleLayout: 'logoTop',
+        };
+        const layout = layoutDocument(doc);
+        const html = buildPrintHtml(doc, layout, (id) => (id === 'brand-logo-9' ? 'mokha-asset://logo.png' : ''));
+        expect(html).toContain('mokha-asset://logo.png');
     });
 });

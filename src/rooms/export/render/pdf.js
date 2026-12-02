@@ -6,6 +6,14 @@ import { absoluteFontFaces, fontFaceCss } from '../fontLoader';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
+/** Asset ids the PDF print path must resolve (story images + brand logo). */
+export function collectPrintAssetIds(doc) {
+    const ids = (doc?.images || []).map((i) => i?.assetId).filter(Boolean);
+    const logoId = doc?.brand?.logo?.assetId;
+    if (logoId) ids.push(logoId);
+    return Array.from(new Set(ids));
+}
+
 /** Builds a print-ready HTML document from a computed layout; the same PageSheet the Studio shows. */
 export function buildPrintHtml(doc, layout, assetUrl) {
     const pages = layout.pages.map(page => renderToStaticMarkup(
@@ -27,7 +35,7 @@ ${pages}
 }
 
 export async function exportPdf({ doc, layout, store }) {
-    const ids = Array.from(new Set(doc.images.map(i => i.assetId).filter(Boolean)));
+    const ids = collectPrintAssetIds(doc);
     const urls = new Map();
     await Promise.all(ids.map(async id => {
         try { urls.set(id, await store.assetUrl(id)); } catch (e) { urls.set(id, ''); }

@@ -1,6 +1,6 @@
 import { contentBox, fontCss, isBlockVisible, pageDimensions, PT_PER_MM, resolveStyle } from './model';
 import { loadScriptStyles } from '../../core/scriptStyles';
-import { normalizeBrand, titleLogoRect } from './branding';
+import { brandTitleUsesLightText, normalizeBrand, titleLogoRect } from './branding';
 
 // The layout engine decides every line break and page break itself, so the
 // Studio canvas, the PDF and the page count always agree. Renderers position
@@ -200,9 +200,8 @@ function layoutTitlePage(doc, dims, measure) {
     const brand = normalizeBrand(doc.brand);
     const layout = brand.titleLayout || 'classic';
     const base = resolveStyle(doc, { type: 'title' });
-    const accentColor = layout === 'banner' && brand.enabled && brand.background.mode !== 'none'
-        ? '#f8fafc'
-        : base.color;
+    const lightInk = brandTitleUsesLightText(brand);
+    const accentColor = lightInk ? '#f8fafc' : base.color;
     const style = {
         ...base,
         align: 'center',
@@ -213,7 +212,7 @@ function layoutTitlePage(doc, dims, measure) {
         spaceBefore: 0,
         spaceAfter: 0,
     };
-    const plain = { ...style, underline: false, uppercase: false, bold: false, fontSize: Math.min(style.fontSize, 14), color: layout === 'banner' ? '#cbd5e1' : base.color };
+    const plain = { ...style, underline: false, uppercase: false, bold: false, fontSize: Math.min(style.fontSize, 14), color: lightInk ? '#cbd5e1' : base.color };
     const lines = [];
     const width = dims.width - 50;
     const x = 25;
@@ -247,7 +246,7 @@ function layoutTitlePage(doc, dims, measure) {
         // geometry already computed by titleLogoRect; PageSheet paints it.
     }
 
-    const small = { ...plain, align: 'left', color: layout === 'banner' ? '#94a3b8' : plain.color };
+    const small = { ...plain, align: 'left', color: lightInk ? '#94a3b8' : plain.color };
     let by = dims.height - 25 - lineHeightMm(small) * 4;
     String(tp.contact || '').split('\n').filter(Boolean).forEach(t => {
         lines.push({ blockId: '__title__', x: 25, y: by, width: width / 2, height: lineHeightMm(small), text: t, style: small, last: true });

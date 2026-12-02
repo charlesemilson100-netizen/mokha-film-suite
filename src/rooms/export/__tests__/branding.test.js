@@ -1,8 +1,10 @@
 import {
     applyBrandTemplate,
     brandPageBackground,
+    brandTitleUsesLightText,
     contentLogoRect,
     defaultBrand,
+    hexLuma,
     logoSizeMm,
     normalizeBrand,
     patchBrand,
@@ -117,5 +119,30 @@ describe('branded title layout', () => {
         const layout = layoutDocument(doc);
         expect(layout.pages.length).toBeGreaterThanOrEqual(1);
         expect(layout.pages[0].kind).toBe('content');
+    });
+
+    test('dark brand washes flip title ink for every titleLayout, not only banner', () => {
+        expect(hexLuma('#0f172a')).toBeLessThan(0.45);
+        expect(brandTitleUsesLightText(normalizeBrand({
+            background: { mode: 'gradient', color: '#0f172a', color2: '#1e293b' },
+            titleLayout: 'classic',
+        }))).toBe(true);
+        expect(brandTitleUsesLightText(normalizeBrand({
+            background: { mode: 'solid', color: '#ffffff' },
+            titleLayout: 'banner',
+        }))).toBe(false);
+
+        ['classic', 'minimal', 'logoTop', 'banner'].forEach((titleLayout) => {
+            const doc = applyBrandTemplate(createDocument({ title: 'Night', author: 'A' }), 'bold-poster');
+            doc.titlePage = { ...doc.titlePage, show: true, title: 'Night', credit: 'by', author: 'A', contact: 'a@x.com', draft: 'v1' };
+            doc.brand = normalizeBrand({ ...doc.brand, titleLayout });
+            const titlePage = layoutDocument(doc).pages[0];
+            const titleLine = titlePage.lines.find((l) => l.text === 'Night' || l.text === 'NIGHT');
+            const authorLine = titlePage.lines.find((l) => l.text === 'A');
+            expect(titleLine?.style?.color).toBe('#f8fafc');
+            expect(authorLine?.style?.color).toBe('#cbd5e1');
+            const contactLine = titlePage.lines.find((l) => l.text === 'a@x.com');
+            expect(contactLine?.style?.color).toBe('#94a3b8');
+        });
     });
 });

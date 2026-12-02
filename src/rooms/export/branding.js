@@ -72,7 +72,7 @@ export function logoSizeMm(size, { title = false } = {}) {
     return title ? entry.titleMm : entry.pageMm;
 }
 
-function hexLuma(color) {
+export function hexLuma(color) {
     const m = String(color || '').trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
     if (!m) return 1;
     let hex = m[1];
@@ -81,6 +81,13 @@ function hexLuma(color) {
     const g = parseInt(hex.slice(2, 4), 16) / 255;
     const b = parseInt(hex.slice(4, 6), 16) / 255;
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Title-page ink should flip light when the brand wash itself is dark. */
+export function brandTitleUsesLightText(brand) {
+    const b = normalizeBrand(brand);
+    if (!b.enabled || b.background.mode === 'none') return false;
+    return hexLuma(b.background.color) < 0.45;
 }
 
 /** CSS background for a page given brand settings. */
