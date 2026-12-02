@@ -107,7 +107,6 @@ export function contentLogoRect(brand, layoutWidth, layoutHeight, margins) {
     if (!b.enabled || !b.logo.assetId || !b.logo.showOnPages) return null;
     const side = logoSizeMm(b.logo.size, { title: false });
     const m = margins || { top: 15, right: 15, bottom: 15, left: 15 };
-    const gap = 4;
     const top = Math.max(2, (m.top - side) / 2);
     let left = m.left;
     const placement = b.logo.placement.startsWith('top-') ? b.logo.placement : 'top-left';
