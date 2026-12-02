@@ -19,6 +19,7 @@ import { BlockMenu } from './BlockMenu';
 import { AI_TARGETS, getAiTarget, loadAiTemplates } from '../../core/aiBridge';
 import { resolveBrowserInsert } from './browserInsert';
 import { applyLook, captureLook, documentStats, fitZoom, getDefaultAuthor, loadLooks, saveLooks, setDefaultAuthor, withCreditFooter } from './looks';
+import { useScriptStyles } from '../../core/scriptStyles';
 
 const BASE_SCALE = 96 / 25.4;
 const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -73,8 +74,9 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
         return () => { alive = false; };
     }, []);
 
+    const scriptStyles = useScriptStyles();
     const measure = useMemo(() => createCanvasMeasurer(), [fontsReady]);
-    const layout = useMemo(() => (doc ? layoutDocument(doc, { measure }) : null), [doc, measure]);
+    const layout = useMemo(() => (doc ? layoutDocument(doc, { measure, scriptStyles }) : null), [doc, measure, scriptStyles]);
     const assetIds = useMemo(() => (doc ? Array.from(new Set(doc.images.map(i => i.assetId))) : []), [doc]);
     const assetUrl = useAssetUrls(store, assetIds);
 
@@ -837,6 +839,7 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
                         onCreditFooter={() => onDoc(d => withCreditFooter(d))}
                         defaultAuthor={defaultAuthor}
                         onDefaultAuthor={changeDefaultAuthor}
+                        scriptStyles={scriptStyles}
                         onEditText={editText}
                         onUnlink={(id) => onDoc(d => ({ ...d, blocks: d.blocks.map(b => (b.id === id ? { ...b, sourceRef: null, readOnly: false, missing: false } : b)) }))}
                         describeRef={(ref) => (ref.kind === 'pro' ? 'this line of the Pro Script' : ref.field === 'prompt' ? "this shot's prompt override" : ref.field === 'subject' ? "this shot's action" : 'this element')}

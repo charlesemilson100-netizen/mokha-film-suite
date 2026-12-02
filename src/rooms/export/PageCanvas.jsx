@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { PageSheet } from './PageSheet';
 import { fontCss, PT_PER_MM, resolveStyle } from './model';
+import { useScriptStyles } from '../../core/scriptStyles';
 
 const HANDLE = 9;
 const MIN_SIZE_MM = 5;
@@ -13,7 +14,8 @@ function useLatest(value) {
 
 function InlineEditor({ block, doc, rect, scale, onChange, onDone }) {
     const ref = useRef(null);
-    const style = resolveStyle(doc, block);
+    const scriptStyles = useScriptStyles();
+    const style = resolveStyle(doc, block, scriptStyles);
     const lineH = (style.fontSize * (style.lineHeight || 1)) / PT_PER_MM;
 
     useLayoutEffect(() => {

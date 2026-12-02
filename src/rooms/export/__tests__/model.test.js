@@ -34,6 +34,21 @@ describe('export document model', () => {
         expect(resolveStyle(doc, doc.blocks[0]).color).toBe('#ff0000');
     });
 
+    test('resolveStyle applies shared script colours for characters and types', () => {
+        const doc = createDocument({ presetId: 'screenplay' });
+        const cue = createBlock('character', 'Maya');
+        const styles = {
+            highlightEnabled: true,
+            parentheticalPlacement: 'below',
+            typeColors: { action: '#22c55e' },
+            characters: { MAYA: { color: '#f43f5e' } },
+            locations: {},
+        };
+        expect(resolveStyle(doc, cue, styles).color).toBe('#f43f5e');
+        expect(resolveStyle(doc, createBlock('action', 'Runs'), styles).color).toBe('#22c55e');
+        expect(resolveStyle(doc, cue, { ...styles, highlightEnabled: false }).color).not.toBe('#f43f5e');
+    });
+
     test('type visibility and block hidden flag', () => {
         const doc = createDocument({ presetId: 'screenplay' });
         expect(isBlockVisible(doc, createBlock('shotPrompt', 'x'))).toBe(false);

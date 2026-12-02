@@ -39,6 +39,13 @@ import { saveFile, safeFileName, FILE_FILTERS } from './core/fileService';
 import { captureTextTarget, deleteSelection, insertText, selectAll, textForAI } from './core/textTarget';
 import { AI_TARGETS, applyTemplate, getAiTarget, loadAiTemplates, loadPreferredTarget, saveAiTemplates, savePreferredTarget } from './core/aiBridge';
 import { AiTemplatesModal } from './components/browser/AiTemplatesModal';
+import {
+    colorForCharacter,
+    colorForLocation,
+    paletteColorForName,
+    setCharacterColor,
+    setLocationColor,
+} from './core/scriptStyles';
 
 export default function App() {
           const addToast = useToast();
@@ -524,6 +531,13 @@ export default function App() {
           useEffect(() => { debouncedSave('mokha_mystyle_presets', myStylePresets); }, [myStylePresets]);
           useEffect(() => { debouncedSave('mokha_my_style', myStyle); }, [myStyle]);
           useEffect(() => { debouncedSave('mokha_global_chars', globalCharacters); }, [globalCharacters]);
+          // Keep shared script-color store in sync with library colour fields.
+          useEffect(() => {
+              globalCharacters.forEach((c) => { if (c.name && c.color) setCharacterColor(c.name, c.color); });
+          }, [globalCharacters]);
+          useEffect(() => {
+              globalLocations.forEach((l) => { if (l.name && l.color) setLocationColor(l.name, l.color); });
+          }, [globalLocations]);
           useEffect(() => { debouncedSave('mokha_global_locs', globalLocations); }, [globalLocations]);
           useEffect(() => { debouncedSave('mokha_custom_presets', customPresets); }, [customPresets]);
           
@@ -1032,8 +1046,8 @@ export default function App() {
               }
           };
 
-          const [newCharData, setNewCharData] = useState({ name: '', role: '', appearance: '' });
-          const [newLocData, setNewLocData] = useState({ name: '', description: '' });
+          const [newCharData, setNewCharData] = useState({ name: '', role: '', appearance: '', color: '' });
+          const [newLocData, setNewLocData] = useState({ name: '', description: '', color: '' });
           const [newVoiceData, setNewVoiceData] = useState({ name: '', description: '', fx: '', age: '', genre: '', accent: '', language: '' });
 
           const textareaRef = useRef(null);
@@ -1217,13 +1231,41 @@ export default function App() {
             }
           };
 
-          const addGlobalCharacter = () => { if (!newCharData.name.trim()) return; setGlobalCharacters(prev => [...prev, { id: `char_${Date.now()}`, ...newCharData }]); setNewCharData({ name: '', role: '', appearance: '' }); };
+          const addGlobalCharacter = () => {
+              if (!newCharData.name.trim()) return;
+              const color = newCharData.color || paletteColorForName(newCharData.name);
+              setGlobalCharacters(prev => [...prev, { id: `char_${Date.now()}`, ...newCharData, color }]);
+              setCharacterColor(newCharData.name, color);
+              setNewCharData({ name: '', role: '', appearance: '', color: '' });
+          };
           const removeGlobalCharacter = async (id) => { if (await appConfirm("Delete this character from your library?")) setGlobalCharacters(prev => prev.filter(c => c.id !== id)); };
-          const updateGlobalCharacter = (id, field, value) => { setGlobalCharacters(prev => prev.map(c => c.id === id ? { ...c, [field]: value } : c)); };
+          const updateGlobalCharacter = (id, field, value) => {
+              setGlobalCharacters(prev => prev.map(c => {
+                  if (c.id !== id) return c;
+                  const next = { ...c, [field]: value };
+                  if (field === 'color') setCharacterColor(next.name, value);
+                  if (field === 'name' && c.color) setCharacterColor(value, c.color);
+                  return next;
+              }));
+          };
 
-          const addGlobalLocation = () => { if (!newLocData.name.trim()) return; setGlobalLocations(prev => [...prev, { id: `loc_${Date.now()}`, ...newLocData }]); setNewLocData({ name: '', description: '' }); };
+          const addGlobalLocation = () => {
+              if (!newLocData.name.trim()) return;
+              const color = newLocData.color || paletteColorForName(newLocData.name);
+              setGlobalLocations(prev => [...prev, { id: `loc_${Date.now()}`, ...newLocData, color }]);
+              setLocationColor(newLocData.name, color);
+              setNewLocData({ name: '', description: '', color: '' });
+          };
           const removeGlobalLocation = async (id) => { if (await appConfirm("Delete this location?")) setGlobalLocations(prev => prev.filter(c => c.id !== id)); };
-          const updateGlobalLocation = (id, field, value) => { setGlobalLocations(prev => prev.map(c => c.id === id ? { ...c, [field]: value } : c)); };
+          const updateGlobalLocation = (id, field, value) => {
+              setGlobalLocations(prev => prev.map(c => {
+                  if (c.id !== id) return c;
+                  const next = { ...c, [field]: value };
+                  if (field === 'color') setLocationColor(next.name, value);
+                  if (field === 'name' && c.color) setLocationColor(value, c.color);
+                  return next;
+              }));
+          };
 
           const addGlobalVoice = () => { if (!newVoiceData.name.trim()) return; setGlobalVoiceStyles(prev => [...prev, { id: `voice_${Date.now()}`, ...newVoiceData }]); setNewVoiceData({ name: '', description: '', fx: '', age: '', genre: '', accent: '', language: '' }); };
           const removeGlobalVoice = async (id) => { if (await appConfirm("Delete this voice?")) setGlobalVoiceStyles(prev => prev.filter(c => c.id !== id)); };
@@ -4041,7 +4083,7 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                                 </span>
                                                 {detectedCharSuggestions.map(name => (
                                                     <button key={name} onClick={() => {
-                                                        addGlobalCharacter && setNewCharData && setNewCharData({ name, role: 'Character', appearance: '' });
+                                                        addGlobalCharacter && setNewCharData && setNewCharData({ name, role: 'Character', appearance: '', color: '' });
                                                         // Quick-add to global characters
                                                         setGlobalCharacters(prev => {
                                                             if (prev.find(c => c.name === name)) return prev;
@@ -4997,6 +5039,13 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                        <label className="text-xs text-textMuted-light dark:text-textMuted-dark mb-1 block font-bold uppercase tracking-wider">Appearance</label>
                                        <input value={newCharData.appearance} onChange={e => setNewCharData({...newCharData, appearance: e.target.value})} placeholder="e.g., short blue hair..." className="w-full bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark text-textMain-light dark:text-textMain-dark rounded-lg p-2 text-sm focus:border-accent outline-none shadow-sm" onKeyDown={e => { if(e.key === 'Enter') addGlobalCharacter(); }} />
                                    </div>
+                                   <div>
+                                       <label className="text-xs text-textMuted-light dark:text-textMuted-dark mb-1 block font-bold uppercase tracking-wider">Script color</label>
+                                       <div className="flex items-center gap-2">
+                                           <input type="color" value={newCharData.color || paletteColorForName(newCharData.name || 'A')} onChange={e => setNewCharData({ ...newCharData, color: e.target.value })} className="w-10 h-9 rounded-lg border border-border-light dark:border-border-dark bg-transparent cursor-pointer" />
+                                           <span className="text-xs text-textMuted-light dark:text-textMuted-dark">Used in Export Studio, Pro Script and tags</span>
+                                       </div>
+                                   </div>
                                    <div className="pt-2">
                                        <button onClick={addGlobalCharacter} disabled={!newCharData.name.trim()} className="w-full bg-accent/10 dark:bg-accent/20 text-accent hover:bg-accent/20 dark:hover:bg-accent/30 px-4 py-2 rounded-lg text-sm font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed border border-accent/30 dark:border-transparent shadow-sm">{t('addCharacter')}</button>
                                    </div>
@@ -5008,7 +5057,8 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                    ) : (
                                        globalCharacters.map(char => (
                                            <div key={char.id} className="flex flex-col gap-2 bg-input-light dark:bg-input-dark p-3 rounded-xl border border-border-light dark:border-border-dark shadow-sm group relative">
-                                               <div className="flex items-center justify-between">
+                                               <div className="flex items-center justify-between pr-6">
+                                                   <input type="color" title="Script color" value={char.color || colorForCharacter(char.name) || paletteColorForName(char.name)} onChange={e => updateGlobalCharacter(char.id, 'color', e.target.value)} className="w-7 h-7 rounded border border-border-light dark:border-border-dark bg-transparent cursor-pointer shrink-0" />
                                                    <input value={char.name} onChange={e => updateGlobalCharacter(char.id, 'name', e.target.value)} className="w-1/2 bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-accent text-textMain-light dark:text-textMain-dark p-1 text-sm font-bold outline-none" placeholder="Name"/>
                                                    <input value={char.role} onChange={e => updateGlobalCharacter(char.id, 'role', e.target.value)} className="w-1/2 bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-accent text-textMuted-light dark:text-textMuted-dark p-1 text-sm outline-none ml-2" placeholder="Role"/>
                                                </div>
@@ -5046,6 +5096,13 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                        <label className="text-xs text-textMuted-light dark:text-textMuted-dark mb-1 block font-bold uppercase tracking-wider">{t('description')}</label>
                                        <input value={newLocData.description} onChange={e => setNewLocData({...newLocData, description: e.target.value})} placeholder="e.g., Metallic corridors..." className="w-full bg-panel-light dark:bg-panel-dark border border-border-light dark:border-border-dark text-textMain-light dark:text-textMain-dark rounded-lg p-2 text-sm focus:border-amber-500 outline-none shadow-sm" onKeyDown={e => { if(e.key === 'Enter') addGlobalLocation(); }} />
                                    </div>
+                                   <div>
+                                       <label className="text-xs text-textMuted-light dark:text-textMuted-dark mb-1 block font-bold uppercase tracking-wider">Script color</label>
+                                       <div className="flex items-center gap-2">
+                                           <input type="color" value={newLocData.color || paletteColorForName(newLocData.name || 'LOC')} onChange={e => setNewLocData({ ...newLocData, color: e.target.value })} className="w-10 h-9 rounded-lg border border-border-light dark:border-border-dark bg-transparent cursor-pointer" />
+                                           <span className="text-xs text-textMuted-light dark:text-textMuted-dark">Used on scene headings everywhere</span>
+                                       </div>
+                                   </div>
                                    <div className="pt-2">
                                        <button onClick={addGlobalLocation} disabled={!newLocData.name.trim()} className="w-full bg-amber-50 dark:bg-amber-600/20 text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-600/30 px-4 py-2 rounded-lg text-sm font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed border border-amber-200 dark:border-transparent shadow-sm">{t('addLocation')}</button>
                                    </div>
@@ -5057,7 +5114,10 @@ Output ONLY the JSON array for each panel you see. No markdown. No explanation.`
                                    ) : (
                                        globalLocations.map(loc => (
                                            <div key={loc.id} className="flex flex-col gap-2 bg-input-light dark:bg-input-dark p-3 rounded-xl border border-border-light dark:border-border-dark shadow-sm group relative">
-                                               <input value={loc.name} onChange={e => updateGlobalLocation(loc.id, 'name', e.target.value)} className="w-3/4 bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-amber-500 text-textMain-light dark:text-textMain-dark p-1 text-sm font-bold outline-none" placeholder="Name"/>
+                                               <div className="flex items-center gap-2 pr-6">
+                                                   <input type="color" title="Script color" value={loc.color || colorForLocation(loc.name) || paletteColorForName(loc.name)} onChange={e => updateGlobalLocation(loc.id, 'color', e.target.value)} className="w-7 h-7 rounded border border-border-light dark:border-border-dark bg-transparent cursor-pointer shrink-0" />
+                                                   <input value={loc.name} onChange={e => updateGlobalLocation(loc.id, 'name', e.target.value)} className="flex-1 bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-amber-500 text-textMain-light dark:text-textMain-dark p-1 text-sm font-bold outline-none" placeholder="Name"/>
+                                               </div>
                                                <input value={loc.description} onChange={e => updateGlobalLocation(loc.id, 'description', e.target.value)} className="w-full bg-transparent border-b border-transparent hover:border-border-light dark:hover:border-border-dark focus:border-amber-500 text-textMuted-light dark:text-textMuted-dark p-1 text-sm outline-none" placeholder="Detailed description"/>
                                                <button onClick={() => removeGlobalLocation(loc.id)} className="absolute top-2 right-2 text-textMuted-light hover:text-red-500 dark:text-textMuted-dark dark:hover:text-red-400 p-1 opacity-0 group-hover:opacity-100 transition-opacity bg-panel-light dark:bg-panel-dark rounded"><Icon name="Trash2" size={14} /></button>
                                            </div>

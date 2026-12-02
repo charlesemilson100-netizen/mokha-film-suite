@@ -1,4 +1,5 @@
 import { contentBox, fontCss, isBlockVisible, pageDimensions, PT_PER_MM, resolveStyle } from './model';
+import { loadScriptStyles } from '../../core/scriptStyles';
 
 // The layout engine decides every line break and page break itself, so the
 // Studio canvas, the PDF and the page count always agree. Renderers position
@@ -98,9 +99,9 @@ export function wrapText(text, maxWidth, style, measure) {
     return lines;
 }
 
-function measureBlock(doc, block, box, measure) {
-    const style = resolveStyle(doc, block);
-    const text = displayText(block, style);
+function measureBlock(doc, block, box, measure, scriptStyles, textOverride = null) {
+    const style = resolveStyle(doc, block, scriptStyles);
+    const text = textOverride != null ? textOverride : displayText(block, style);
     const pad = style.boxed ? BOX_PAD : 0;
     const x = box.x + (style.indentLeft || 0) + pad;
     const width = Math.max(10, box.width - (style.indentLeft || 0) - (style.indentRight || 0) - pad * 2);
@@ -120,7 +121,11 @@ function measureBlock(doc, block, box, measure) {
     };
 }
 
-function buildFlow(doc, box, measure) {
+function parentheticalDisplay(block, style) {
+    return displayText(block, style);
+}
+
+function buildFlow(doc, box, measure, scriptStyles) {
     const inlineByBlock = new Map();
     (doc.images || []).forEach(img => {
         if (img.anchor !== 'inline') return;
@@ -131,16 +136,49 @@ function buildFlow(doc, box, measure) {
     const flow = [];
     const pushImages = (key) => (inlineByBlock.get(key) || []).forEach(image => flow.push({ kind: 'image', image }));
     pushImages('__start__');
-    doc.blocks.forEach(block => {
+    const beside = scriptStyles && scriptStyles.parentheticalPlacement === 'beside';
+    const blocks = doc.blocks || [];
+    for (let i = 0; i < blocks.length; i += 1) {
+        const block = blocks[i];
         if (block.type === 'pageBreak') {
             if (!block.hidden) flow.push({ kind: 'break', block });
-        } else if (isBlockVisible(doc, block)) {
-            const item = measureBlock(doc, block, box, measure);
-            const keepEmpty = !block.sourceRef && block.type !== 'parenthetical';
-            if (!item.empty || keepEmpty) flow.push(item);
+            pushImages(block.id);
+            continue;
         }
+        if (!isBlockVisible(doc, block)) {
+            pushImages(block.id);
+            continue;
+        }
+        // Character cue + next parenthetical on one line when placement is "beside".
+        if (beside && block.type === 'character') {
+            let j = i + 1;
+            while (j < blocks.length && blocks[j].type === 'parenthetical' && (blocks[j].hidden || !isBlockVisible(doc, blocks[j]))) j += 1;
+            const next = j < blocks.length ? blocks[j] : null;
+            if (next && next.type === 'parenthetical' && isBlockVisible(doc, next)) {
+                const cue = displayText(block, resolveStyle(doc, block, scriptStyles));
+                const paren = parentheticalDisplay(next, resolveStyle(doc, next, scriptStyles));
+                const merged = `${cue}${cue && paren ? '  ' : ''}${paren}`;
+                const item = measureBlock(doc, block, box, measure, scriptStyles, merged);
+                if (!item.empty || !block.sourceRef) flow.push({ ...item, mergedParentheticalId: next.id });
+                pushImages(block.id);
+                pushImages(next.id);
+                i = j;
+                continue;
+            }
+        }
+        if (beside && block.type === 'parenthetical') {
+            // Already absorbed into the previous character cue.
+            const prev = flow.length ? flow[flow.length - 1] : null;
+            if (prev && prev.mergedParentheticalId === block.id) {
+                pushImages(block.id);
+                continue;
+            }
+        }
+        const item = measureBlock(doc, block, box, measure, scriptStyles);
+        const keepEmpty = !block.sourceRef && block.type !== 'parenthetical';
+        if (!item.empty || keepEmpty) flow.push(item);
         pushImages(block.id);
-    });
+    }
     return flow;
 }
 
@@ -193,12 +231,13 @@ function layoutTitlePage(doc, dims, measure) {
 /**
  * @returns {{ width, height, pages: Array<{ index, kind, contentIndex, number, numberText, lines, boxes, images, rects }>, blockPages: Object }}
  */
-export function layoutDocument(doc, { measure = approxMeasure } = {}) {
+export function layoutDocument(doc, { measure = approxMeasure, scriptStyles = null } = {}) {
     const dims = pageDimensions(doc.page);
     const box = contentBox(doc.page);
     const bottom = box.y + box.height;
     const rules = !!doc.page.screenplayRules;
-    const flow = buildFlow(doc, box, measure);
+    const styles = scriptStyles || (doc && doc.scriptStyles) || loadScriptStyles();
+    const flow = buildFlow(doc, box, measure, styles);
 
     const freeImages = (doc.images || []).filter(img => img.anchor !== 'inline');
     const bandsFor = (contentIndex) => freeImages

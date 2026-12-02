@@ -9,6 +9,13 @@ import { escapeHtml } from '../../engine/format';
 import { ExportEngine, LocalStorageManager, PromptConverter, WritingModeManager } from '../../engine/script';
 import { openRoom } from '../../core/appBus';
 import { projectStore } from '../../core/projectStore';
+import {
+    characterColorMap as buildCharacterColorMap,
+    colorForType,
+    setHighlightEnabled,
+    setParentheticalPlacement,
+    useScriptStyles,
+} from '../../core/scriptStyles';
 
 // ── Pro Script Builder Component ────────────────────────────────────────────────
 
@@ -2030,28 +2037,22 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
             // ── Story Output Panel Component ────────────────────────────────────────────────
             const StoryOutputPanel = ({ script, blueprint, characterArcs, synopsis, onSynopsisChange, onClose }) => {
                 const [viewMode, setViewMode] = useState('screenplay');
-                const [showCharacterHighlight, setShowCharacterHighlight] = useState(true);
+                const scriptStyles = useScriptStyles();
+                const showCharacterHighlight = scriptStyles.highlightEnabled !== false;
                 const [isEditingSynopsis, setIsEditingSynopsis] = useState(false);
                 const [editedSynopsis, setEditedSynopsis] = useState(synopsis);
                 const [hoveredCharacter, setHoveredCharacter] = useState(null);
-
-                // Character highlight colors (8 distinct colors, cycling)
-                const CHARACTER_COLORS = [
-                    '#fbbf24',  // Amber
-                    '#60a5fa',  // Blue
-                    '#34d399',  // Emerald
-                    '#f87171',  // Red
-                    '#a78bfa',  // Violet
-                    '#fb923c',  // Orange
-                    '#4ade80',  // Green
-                    '#06b6d4',  // Cyan
-                ];
 
                 // Extract all character names from dialogue blocks
                 const getCharacterNames = () => {
                     const names = new Set();
                     script.scenes.forEach(scene => {
                         scene.shots.forEach(shot => {
+                            if (shot.elements) {
+                                shot.elements.forEach((el) => {
+                                    if (el.type === 'dialogue' && el.characterName) names.add(el.characterName.toUpperCase());
+                                });
+                            }
                             if (shot.dialogueBlocks) {
                                 shot.dialogueBlocks.forEach(db => {
                                     if (db.character) {
@@ -2065,10 +2066,7 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                 };
 
                 const characterNames = getCharacterNames();
-                const characterColorMap = {};
-                characterNames.forEach((name, idx) => {
-                    characterColorMap[name] = CHARACTER_COLORS[idx % CHARACTER_COLORS.length];
-                });
+                const characterColorMap = buildCharacterColorMap(characterNames, scriptStyles);
 
                 const escapeHtml = (value) => String(value)
                     .replace(/&/g, '&amp;')
@@ -2099,6 +2097,9 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
 
                     return highlightedText;
                 };
+
+                const typeTint = (type) => (showCharacterHighlight ? (colorForType(type, scriptStyles) || undefined) : undefined);
+                const besideParen = scriptStyles.parentheticalPlacement === 'beside';
 
                 const calculateStats = () => {
                     let wordCount = 0;
@@ -2180,22 +2181,34 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                         });
                                     } else if (element.type === 'dialogue') {
                                         if (element.characterName) {
-                                            lines.push({
-                                                type: 'character',
-                                                text: element.characterName.toUpperCase(),
-                                                sceneIdx,
-                                                shotIdx,
-                                                elementIdx
-                                            });
-                                        }
-                                        if (element.parenthetical) {
-                                            lines.push({
-                                                type: 'parenthetical',
-                                                text: `(${element.parenthetical})`,
-                                                sceneIdx,
-                                                shotIdx,
-                                                elementIdx
-                                            });
+                                            const cue = element.characterName.toUpperCase();
+                                            const paren = element.parenthetical ? `(${element.parenthetical})` : '';
+                                            if (besideParen && paren) {
+                                                lines.push({
+                                                    type: 'character',
+                                                    text: `${cue}  ${paren}`,
+                                                    sceneIdx,
+                                                    shotIdx,
+                                                    elementIdx
+                                                });
+                                            } else {
+                                                lines.push({
+                                                    type: 'character',
+                                                    text: cue,
+                                                    sceneIdx,
+                                                    shotIdx,
+                                                    elementIdx
+                                                });
+                                                if (paren) {
+                                                    lines.push({
+                                                        type: 'parenthetical',
+                                                        text: paren,
+                                                        sceneIdx,
+                                                        shotIdx,
+                                                        elementIdx
+                                                    });
+                                                }
+                                            }
                                         }
                                         if (element.dialogue) {
                                             lines.push({
@@ -2238,22 +2251,33 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                             // Backward compatibility: old format (dialogueBlocks)
                             if (shot.dialogueBlocks) {
                                 shot.dialogueBlocks.forEach((db, dbIdx) => {
-                                    lines.push({
-                                        type: 'character',
-                                        text: db.character.toUpperCase(),
-                                        sceneIdx,
-                                        shotIdx,
-                                        dbIdx
-                                    });
-
-                                    if (db.parenthetical) {
+                                    const cue = db.character.toUpperCase();
+                                    const paren = db.parenthetical ? `(${db.parenthetical})` : '';
+                                    if (besideParen && paren) {
                                         lines.push({
-                                            type: 'parenthetical',
-                                            text: `(${db.parenthetical})`,
+                                            type: 'character',
+                                            text: `${cue}  ${paren}`,
                                             sceneIdx,
                                             shotIdx,
                                             dbIdx
                                         });
+                                    } else {
+                                        lines.push({
+                                            type: 'character',
+                                            text: cue,
+                                            sceneIdx,
+                                            shotIdx,
+                                            dbIdx
+                                        });
+                                        if (paren) {
+                                            lines.push({
+                                                type: 'parenthetical',
+                                                text: paren,
+                                                sceneIdx,
+                                                shotIdx,
+                                                dbIdx
+                                            });
+                                        }
                                     }
 
                                     lines.push({
@@ -2301,7 +2325,7 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                     Prose
                                 </button>
                                 <button
-                                    onClick={() => setShowCharacterHighlight(!showCharacterHighlight)}
+                                    onClick={() => setHighlightEnabled(!showCharacterHighlight)}
                                     className={`px-3 py-1 rounded text-sm font-semibold border ${
                                         showCharacterHighlight
                                             ? 'border-primary bg-primary/10'
@@ -2309,6 +2333,17 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                     }`}
                                 >
                                     Highlight
+                                </button>
+                                <button
+                                    onClick={() => setParentheticalPlacement(besideParen ? 'below' : 'beside')}
+                                    className={`px-3 py-1 rounded text-sm font-semibold border ${
+                                        besideParen
+                                            ? 'border-primary bg-primary/10'
+                                            : 'border-border-light dark:border-border-dark'
+                                    }`}
+                                    title="Put parentheticals beside or below the character name"
+                                >
+                                    {besideParen ? 'Paren beside' : 'Paren below'}
                                 </button>
                                 {onClose && (
                                     <button
@@ -2451,11 +2486,13 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                                 <div 
                                                     key={idx} 
                                                     className="text-textMuted-light dark:text-textMuted-dark whitespace-pre-wrap"
+                                                    style={{ color: typeTint('action') }}
                                                     dangerouslySetInnerHTML={{ __html: highlightedText }}
                                                 />
                                             );
                                         } else if (line.type === 'character') {
-                                            const color = characterColorMap[line.text];
+                                            const cueName = String(line.text || '').split(/\s{2,}|\s*\(/)[0].trim().toUpperCase();
+                                            const color = characterColorMap[cueName] || typeTint('character');
                                             return (
                                                 <div 
                                                     key={idx} 
@@ -2467,13 +2504,13 @@ Instructions: Expand the above screenplay by adding more scenes, deeper characte
                                             );
                                         } else if (line.type === 'parenthetical') {
                                             return (
-                                                <div key={idx} className="text-center text-textMuted-light dark:text-textMuted-dark italic">
+                                                <div key={idx} className="text-center text-textMuted-light dark:text-textMuted-dark italic" style={{ color: typeTint('parenthetical') }}>
                                                     {line.text}
                                                 </div>
                                             );
                                         } else if (line.type === 'dialogue') {
                                             return (
-                                                <div key={idx} className="text-center max-w-md mx-auto whitespace-pre-wrap">
+                                                <div key={idx} className="text-center max-w-md mx-auto whitespace-pre-wrap" style={{ color: typeTint('dialogue') }}>
                                                     {line.text}
                                                 </div>
                                             );

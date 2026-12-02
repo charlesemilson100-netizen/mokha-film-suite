@@ -1,7 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/ui/Icon';
 import { BLOCK_TYPES, FONT_FAMILIES, PAGE_SIZES, PRESETS, resolveStyle } from './model';
 import { ColorField, IconToggle, NumberField, Row, Section, SelectField, Slider, TextField, Toggle } from './controls';
+import {
+    SCRIPT_COLOR_PALETTE,
+    TYPE_COLOR_KEYS,
+    TYPE_COLOR_LABELS,
+    setCharacterColor,
+    setHighlightEnabled,
+    setLocationColor,
+    setParentheticalPlacement,
+    setTypeColor,
+} from '../../core/scriptStyles';
 
 const PAGE_NUMBER_POSITIONS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'];
 
@@ -37,7 +47,88 @@ function LooksSection({ looks = [], onSave, onApply, onDelete }) {
     );
 }
 
-function PageTab({ doc, onDoc, onApplyPreset, contentPageCount, stats, looks, onSaveLook, onApplyLook, onDeleteLook, onCreditFooter, defaultAuthor, onDefaultAuthor }) {
+function ScriptColorsSection({ doc, scriptStyles }) {
+    const named = useMemo(() => {
+        const characters = new Set();
+        const locations = new Set();
+        (doc.blocks || []).forEach((block) => {
+            const text = String(block.text || '').trim();
+            if (!text) return;
+            if (block.type === 'character') characters.add(text.toUpperCase());
+            if (block.type === 'sceneHeading') locations.add(text.toUpperCase());
+        });
+        Object.keys(scriptStyles?.characters || {}).forEach((n) => characters.add(n));
+        Object.keys(scriptStyles?.locations || {}).forEach((n) => locations.add(n));
+        return {
+            characters: Array.from(characters).sort(),
+            locations: Array.from(locations).sort(),
+        };
+    }, [doc.blocks, scriptStyles]);
+
+    const swatch = (value, onPick) => (
+        <div className="flex flex-wrap gap-1 flex-1">
+            {SCRIPT_COLOR_PALETTE.map((c) => (
+                <button
+                    key={c}
+                    type="button"
+                    title={c}
+                    onClick={() => onPick(c)}
+                    className={`w-4 h-4 rounded-sm border ${value === c ? 'border-white scale-110' : 'border-white/20'}`}
+                    style={{ background: c }}
+                />
+            ))}
+            <input type="color" value={value || '#ffffff'} onChange={(e) => onPick(e.target.value)} className="w-5 h-4 rounded bg-transparent border border-white/10 cursor-pointer p-0" />
+            {value ? <button type="button" onClick={() => onPick('')} className="text-[9px] text-neutral-500 hover:text-white px-1">Clear</button> : null}
+        </div>
+    );
+
+    return (
+        <Section title="Script colors" right={<Toggle checked={scriptStyles?.highlightEnabled !== false} onChange={(v) => setHighlightEnabled(v)} />}>
+            <div className="text-[10px] text-neutral-500 leading-snug">Shared across Export Studio, Pro Script and Cinema tags. Turn off to show plain black text.</div>
+            <Row label="Parenthetical">
+                <div className="flex gap-1 flex-1">
+                    {[['below', 'Below name'], ['beside', 'Beside name']].map(([id, label]) => (
+                        <button
+                            key={id}
+                            type="button"
+                            onClick={() => setParentheticalPlacement(id)}
+                            className={`flex-1 px-2 py-1 rounded-md text-[10px] font-bold border ${scriptStyles?.parentheticalPlacement === id ? 'bg-primary/20 border-primary/60 text-primary' : 'border-white/10 text-neutral-400'}`}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                </div>
+            </Row>
+            {TYPE_COLOR_KEYS.map((type) => (
+                <Row key={type} label={TYPE_COLOR_LABELS[type]}>
+                    {swatch(scriptStyles?.typeColors?.[type] || '', (c) => setTypeColor(type, c))}
+                </Row>
+            ))}
+            {named.characters.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                    <div className="text-[9px] font-black uppercase tracking-[0.18em] text-neutral-600">Characters in this doc</div>
+                    {named.characters.map((name) => (
+                        <Row key={name} label={name}>
+                            {swatch(scriptStyles?.characters?.[name]?.color || '', (c) => setCharacterColor(name, c))}
+                        </Row>
+                    ))}
+                </div>
+            )}
+            {named.locations.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                    <div className="text-[9px] font-black uppercase tracking-[0.18em] text-neutral-600">Locations in this doc</div>
+                    {named.locations.map((name) => (
+                        <Row key={name} label={name.length > 18 ? `${name.slice(0, 16)}…` : name}>
+                            {swatch(scriptStyles?.locations?.[name]?.color || '', (c) => setLocationColor(name, c))}
+                        </Row>
+                    ))}
+                </div>
+            )}
+        </Section>
+    );
+}
+
+function PageTab({ doc, onDoc, onApplyPreset, contentPageCount, stats, looks, onSaveLook, onApplyLook, onDeleteLook, onCreditFooter, defaultAuthor, onDefaultAuthor, scriptStyles }) {
     const page = doc.page;
     const setPage = (patch, coalesce) => onDoc(d => ({ ...d, page: { ...d.page, ...patch } }), coalesce);
     const setMargin = (side, v) => onDoc(d => ({ ...d, page: { ...d.page, margins: { ...d.page.margins, [side]: v } } }), `margin-${side}`);
@@ -53,6 +144,7 @@ function PageTab({ doc, onDoc, onApplyPreset, contentPageCount, stats, looks, on
                 <div className="text-[10px] text-neutral-500 leading-snug">{PRESETS[doc.presetId]?.description} Changing preset restyles everything but keeps your content, images and per-block overrides.</div>
             </Section>
             <LooksSection looks={looks} onSave={onSaveLook} onApply={onApplyLook} onDelete={onDeleteLook} />
+            {scriptStyles && <ScriptColorsSection doc={doc} scriptStyles={scriptStyles} />}
             <Section title="Paper">
                 <Row label="Size">
                     <SelectField value={page.size} onChange={(v) => setPage({ size: v, width: page.width || 210, height: page.height || 297 })} options={[...Object.entries(PAGE_SIZES).map(([id, s]) => ({ value: id, label: `${s.label} (${s.width}×${s.height})` })), { value: 'Custom', label: 'Custom…' }]} />
@@ -157,10 +249,10 @@ function StyleEditor({ style, onChange, coalescePrefix }) {
     );
 }
 
-function BlockTab({ doc, block, onDoc, onEditText, onUnlink, describeRef }) {
+function BlockTab({ doc, block, onDoc, onEditText, onUnlink, describeRef, scriptStyles }) {
     const [scope, setScope] = useState('block');
-    const style = resolveStyle(doc, block);
-    const typeStyle = resolveStyle(doc, { type: block.type });
+    const style = resolveStyle(doc, block, scriptStyles);
+    const typeStyle = resolveStyle(doc, { type: block.type }, scriptStyles);
     const hasOverrides = block.overrides && Object.keys(block.overrides).length > 0;
 
     const changeStyle = (patch, coalesce) => {

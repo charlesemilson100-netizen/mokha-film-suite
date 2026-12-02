@@ -240,9 +240,28 @@ export function applyPreset(doc, presetId) {
     };
 }
 
-export function resolveStyle(doc, block) {
+export function resolveStyle(doc, block, scriptStyles = null) {
     const base = doc.styles?.[block.type] || DEFAULT_STYLE;
-    return block.overrides ? { ...DEFAULT_STYLE, ...base, ...block.overrides } : { ...DEFAULT_STYLE, ...base };
+    let style = block.overrides ? { ...DEFAULT_STYLE, ...base, ...block.overrides } : { ...DEFAULT_STYLE, ...base };
+    if (!scriptStyles || scriptStyles.highlightEnabled === false) return style;
+
+    const typeColor = scriptStyles.typeColors && scriptStyles.typeColors[block.type];
+    if (typeColor) style = { ...style, color: typeColor };
+
+    const name = String(block.text || '').trim();
+    if (block.type === 'character' && name) {
+        const key = name.toUpperCase();
+        const entry = scriptStyles.characters && scriptStyles.characters[key];
+        if (entry && entry.color) style = { ...style, color: entry.color };
+    }
+    if (block.type === 'sceneHeading' && name) {
+        const key = name.toUpperCase();
+        // Prefer an exact location match; otherwise leave the type colour.
+        const entry = scriptStyles.locations && (scriptStyles.locations[key]
+            || Object.entries(scriptStyles.locations).find(([loc]) => key.includes(loc))?.[1]);
+        if (entry && entry.color) style = { ...style, color: entry.color };
+    }
+    return style;
 }
 
 export function isBlockVisible(doc, block) {

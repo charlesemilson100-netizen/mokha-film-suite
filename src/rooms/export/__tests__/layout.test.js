@@ -69,9 +69,38 @@ describe('layoutDocument', () => {
     test('parentheticals get wrapped in brackets and empty linked parentheticals are skipped', () => {
         const p1 = createBlock('parenthetical', 'quietly');
         const p2 = createBlock('parenthetical', '', { sourceRef: { kind: 'pro', projectId: 'x', sceneId: 1, field: 'parenthetical' } });
-        const layout = layoutDocument(screenplay([createBlock('character', 'A'), p1, p2, createBlock('dialogue', 'Hi')]));
+        const layout = layoutDocument(screenplay([createBlock('character', 'A'), p1, p2, createBlock('dialogue', 'Hi')]), {
+            scriptStyles: { highlightEnabled: true, parentheticalPlacement: 'below', typeColors: {}, characters: {}, locations: {} },
+        });
         expect(layout.pages[0].lines.find(l => l.blockId === p1.id).text).toBe('(quietly)');
         expect(layout.pages[0].lines.some(l => l.blockId === p2.id)).toBe(false);
+    });
+
+    test('beside placement merges character cue with the next parenthetical', () => {
+        const cue = createBlock('character', 'Maya');
+        const paren = createBlock('parenthetical', 'whispering');
+        const dlg = createBlock('dialogue', 'Hello there.');
+        const layout = layoutDocument(screenplay([cue, paren, dlg]), {
+            scriptStyles: { highlightEnabled: true, parentheticalPlacement: 'beside', typeColors: {}, characters: {}, locations: {} },
+        });
+        const cueLine = layout.pages[0].lines.find(l => l.blockId === cue.id);
+        expect(cueLine.text).toBe('MAYA  (whispering)');
+        expect(layout.pages[0].lines.some(l => l.blockId === paren.id)).toBe(false);
+    });
+
+    test('script colours tint character cues when highlight is on', () => {
+        const cue = createBlock('character', 'Maya');
+        const layout = layoutDocument(screenplay([cue, createBlock('dialogue', 'Hi')]), {
+            scriptStyles: {
+                highlightEnabled: true,
+                parentheticalPlacement: 'below',
+                typeColors: {},
+                characters: { MAYA: { color: '#f43f5e' } },
+                locations: {},
+            },
+        });
+        const cueLine = layout.pages[0].lines.find(l => l.blockId === cue.id);
+        expect(cueLine.style.color).toBe('#f43f5e');
     });
 
     test('page breaks, title page and free images that reserve space', () => {

@@ -3,6 +3,7 @@ import { Icon } from '../../../components/ui/Icon';
 import { activeMention, filterElements, findMentions, insertMention } from '../studio/mentions';
 import { elementType } from '../studio/elements';
 import { FileThumb } from './widgets';
+import { colorForCharacter, colorForLocation, useScriptStyles } from '../../../core/scriptStyles';
 
 const TYPE_TINT = {
     character: 'bg-rose-500/25',
@@ -16,20 +17,32 @@ const TYPE_TINT = {
 };
 
 // Draws the text again under the textarea so @mentions can be tinted.
-function Highlights({ text, elements }) {
+function Highlights({ text, elements, scriptStyles }) {
     const parts = useMemo(() => {
         const mentions = findMentions(text, elements);
         const out = [];
         let at = 0;
         mentions.forEach((m, i) => {
             if (m.start > at) out.push(<span key={`t${i}`}>{text.slice(at, m.start)}</span>);
-            const tint = m.element ? TYPE_TINT[m.element.type] || 'bg-rose-500/25' : 'bg-amber-500/20 underline decoration-dotted decoration-amber-400';
-            out.push(<span key={`m${i}`} className={`${tint} rounded-[3px]`}>{text.slice(m.start, m.end)}</span>);
+            let tintClass = m.element ? TYPE_TINT[m.element.type] || 'bg-rose-500/25' : 'bg-amber-500/20 underline decoration-dotted decoration-amber-400';
+            let style;
+            if (m.element && scriptStyles?.highlightEnabled !== false) {
+                const named = m.element.type === 'character'
+                    ? colorForCharacter(m.element.name, scriptStyles)
+                    : m.element.type === 'location'
+                        ? colorForLocation(m.element.name, scriptStyles)
+                        : '';
+                if (named) {
+                    tintClass = 'rounded-[3px]';
+                    style = { backgroundColor: `${named}40`, color: named };
+                }
+            }
+            out.push(<span key={`m${i}`} className={tintClass} style={style}>{text.slice(m.start, m.end)}</span>);
             at = m.end;
         });
         out.push(<span key="rest">{text.slice(at)}{text.endsWith('\n') ? ' ' : ''}</span>);
         return out;
-    }, [text, elements]);
+    }, [text, elements, scriptStyles]);
     return parts;
 }
 
@@ -40,6 +53,7 @@ const MentionTextarea = forwardRef(function MentionTextarea({ value, onChange, e
     const [picked, setPicked] = useState(0);
     const [dismissed, setDismissed] = useState(null);
     const pendingCaret = useRef(null);
+    const scriptStyles = useScriptStyles();
 
     // Put the caret back before the next keystroke lands, even when typing fast.
     useLayoutEffect(() => {
@@ -91,7 +105,7 @@ const MentionTextarea = forwardRef(function MentionTextarea({ value, onChange, e
         <div className="relative">
             <div className="relative rounded-xl bg-black/30 border border-white/10 focus-within:border-rose-500/60 overflow-hidden" style={{ minHeight }}>
                 <div ref={back} aria-hidden="true" className={`absolute inset-0 overflow-hidden pointer-events-none text-transparent ${shared}`}>
-                    <Highlights text={value} elements={elements} />
+                    <Highlights text={value} elements={elements} scriptStyles={scriptStyles} />
                 </div>
                 <textarea
                     ref={area}
