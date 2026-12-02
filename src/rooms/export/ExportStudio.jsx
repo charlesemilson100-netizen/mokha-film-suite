@@ -16,6 +16,8 @@ import { Inspector } from './Inspector';
 import { Library } from './Library';
 import { EXPORT_FORMATS, exportDocument } from './render';
 import { BlockMenu } from './BlockMenu';
+import { EmojiPicker } from './EmojiPicker';
+import { StudioGuide } from './StudioGuide';
 import { AI_TARGETS, getAiTarget, loadAiTemplates } from '../../core/aiBridge';
 import { resolveBrowserInsert } from './browserInsert';
 import { applyLook, captureLook, documentStats, fitZoom, getDefaultAuthor, loadLooks, saveLooks, setDefaultAuthor, withCreditFooter } from './looks';
@@ -343,14 +345,34 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
     }, [commit, selection]);
 
     const [blockMenu, setBlockMenu] = useState(null);
+    const [emojiPicker, setEmojiPicker] = useState(null);
     const closeBlockMenu = useCallback(() => setBlockMenu(null), []);
     const openBlockMenu = useCallback((e, blockId) => {
         e.preventDefault();
         e.stopPropagation();
         if (editingBlockId && editingBlockId !== blockId) stopEdit();
         setSelection({ kind: 'block', id: blockId });
+        setEmojiPicker(null);
         setBlockMenu({ x: e.clientX, y: e.clientY, blockId, templates: loadAiTemplates() });
     }, [editingBlockId, stopEdit]);
+
+    const reorderBlocks = useCallback((from, to) => {
+        commit(d => ({ ...d, blocks: moveBlock(d.blocks, from, to) }));
+    }, [commit]);
+
+    const insertEmojiIntoBlock = useCallback((blockId, emoji) => {
+        commit(d => ({
+            ...d,
+            blocks: d.blocks.map((b) => {
+                if (b.id !== blockId || b.readOnly || b.type === 'pageBreak') return b;
+                const text = String(b.text || '');
+                const next = text ? `${text}${/\s$/.test(text) ? '' : ' '}${emoji}` : emoji;
+                return { ...b, text: next };
+            }),
+        }));
+        setSelection({ kind: 'block', id: blockId });
+        toast('Emoji added', 'success');
+    }, [commit, toast]);
 
     const insertBlockAfter = useCallback((afterId, type, text) => {
         const block = createBlock(type, text);
@@ -460,8 +482,26 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
         } else if (action === 'delete') {
             commit(d => ({ ...d, blocks: d.blocks.filter(b => b.id !== block.id), images: d.images.map(img => (img.afterBlockId === block.id ? { ...img, anchor: 'free', afterBlockId: null, page: currentPage } : img)) }));
             setSelection(null);
+        } else if (action === 'emoji') {
+            setEmojiPicker({ x: blockMenu.x, y: blockMenu.y, blockId: block.id });
+        } else if (action === 'duplicate') {
+            const copy = createBlock(block.type, block.text, { overrides: block.overrides ? { ...block.overrides } : null });
+            commit(d => {
+                const index = d.blocks.findIndex(b => b.id === block.id);
+                const blocks = d.blocks.slice();
+                blocks.splice(index >= 0 ? index + 1 : blocks.length, 0, copy);
+                return { ...d, blocks };
+            });
+            setSelection({ kind: 'block', id: copy.id });
+            setScrollTarget({ kind: 'block', id: copy.id, at: Date.now() });
+        } else if (action === 'move-up' || action === 'move-down') {
+            const index = docRef.current.blocks.findIndex(b => b.id === block.id);
+            if (index < 0) return;
+            const to = action === 'move-up' ? index - 1 : index + 1;
+            if (to < 0 || to >= docRef.current.blocks.length) return;
+            reorderBlocks(index, to);
         }
-    }, [blockMenu, startEdit, toast, insertLastReply, openBrowser, commit, currentPage]);
+    }, [blockMenu, startEdit, toast, insertLastReply, openBrowser, commit, currentPage, reorderBlocks]);
 
     const deleteBlock = useCallback((id) => {
         commit(d => ({ ...d, blocks: d.blocks.filter(b => b.id !== id), images: d.images.map(img => (img.afterBlockId === id ? { ...img, anchor: 'free', afterBlockId: null, page: currentPage } : img)) }));
@@ -613,6 +653,28 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
                     const block = docRef.current.blocks.find(b => b.id === selection.id);
                     if (block && (!block.sourceRef || block.missing)) { e.preventDefault(); deleteBlock(block.id); }
                 }
+                if (e.altKey && (key === 'arrowup' || key === 'arrowdown')) {
+                    e.preventDefault();
+                    const index = docRef.current.blocks.findIndex(b => b.id === selection.id);
+                    const to = key === 'arrowup' ? index - 1 : index + 1;
+                    if (index >= 0 && to >= 0 && to < docRef.current.blocks.length) reorderBlocks(index, to);
+                    return;
+                }
+                if (e.altKey && (key === 'arrowleft' || key === 'arrowright')) {
+                    e.preventDefault();
+                    const step = e.shiftKey ? 5 : 1;
+                    const delta = key === 'arrowleft' ? -step : step;
+                    commit(d => ({
+                        ...d,
+                        blocks: d.blocks.map((b) => {
+                            if (b.id !== selection.id) return b;
+                            const base = (b.overrides && b.overrides.indentLeft != null)
+                                ? b.overrides.indentLeft
+                                : (d.styles?.[b.type]?.indentLeft || 0);
+                            return { ...b, overrides: { ...(b.overrides || {}), indentLeft: Math.max(0, Math.round((base + delta) * 10) / 10) } };
+                        }),
+                    }), `indent-${selection.id}`);
+                }
             }
         };
         const onPaste = (e) => {
@@ -625,7 +687,7 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
         window.addEventListener('keydown', onKey);
         window.addEventListener('paste', onPaste);
         return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('paste', onPaste); };
-    }, [view, selection, saveNow, runExport, undo, redo, deleteImage, duplicateImage, changeImage, startEdit, deleteBlock, addFiles, currentPage, toast]);
+    }, [view, selection, saveNow, runExport, undo, redo, deleteImage, duplicateImage, changeImage, startEdit, deleteBlock, addFiles, currentPage, toast, reorderBlocks, commit]);
 
     // ── Render ───────────────────────────────────────────────────────────
     const close = () => { saveNow(); onClose && onClose(); };
@@ -810,7 +872,10 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
                     onDropImageData={(data, page, x, y) => placeImage(data, { page, x, y })}
                     onPageFocus={(page) => setCurrentPage(page.kind === 'title' ? -1 : page.contentIndex)}
                     onBlockContextMenu={openBlockMenu}
-                />
+                    onReorderBlocks={reorderBlocks}
+                >
+                    <StudioGuide />
+                </PageCanvas>
                 {blockMenu && docRef.current?.blocks.some(b => b.id === blockMenu.blockId) && (
                     <BlockMenu
                         x={blockMenu.x}
@@ -821,6 +886,14 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
                         canReadReply={!!(browserApi && browserApi.readLastReply)}
                         onAction={handleBlockAction}
                         onClose={closeBlockMenu}
+                    />
+                )}
+                {emojiPicker && (
+                    <EmojiPicker
+                        x={emojiPicker.x}
+                        y={emojiPicker.y}
+                        onPick={(emoji) => insertEmojiIntoBlock(emojiPicker.blockId, emoji)}
+                        onClose={() => setEmojiPicker(null)}
                     />
                 )}
 

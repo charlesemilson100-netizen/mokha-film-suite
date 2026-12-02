@@ -60,6 +60,11 @@ export function BlockMenu({ x, y, block, targets, templates, canReadReply, onAct
             </div>
             <Item icon="Edit" label="Edit text" disabled={block.readOnly || block.type === 'pageBreak'} onClick={run('edit')} hint="Enter" />
             <Item icon="Copy" label="Copy text" disabled={!text} onClick={run('copy')} />
+            <Item icon="Sparkles" label="Insert emoji…" disabled={block.readOnly || block.type === 'pageBreak'} onClick={run('emoji')} />
+            <Item icon="Copy" label="Duplicate block" onClick={run('duplicate')} />
+            <Divider />
+            <Item icon="ChevronUp" label="Move up" onClick={run('move-up')} />
+            <Item icon="ChevronDown" label="Move down" onClick={run('move-down')} />
             <Divider />
             {targets.map(t => (
                 <Item key={t.id} icon="Send" label={`Send to ${t.label}`} disabled={!text} onClick={run('send', { target: t.id })} />

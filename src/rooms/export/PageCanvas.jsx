@@ -195,10 +195,12 @@ const round = (n) => Math.round(n * 10) / 10;
 export function PageCanvas({
     doc, layout, scale, assetUrl, selection, editingBlockId, scrollTarget,
     onSelect, onStartEdit, onEditText, onStopEdit, onImageChange, onImageChangeEnd, onDropFiles, onDropImageData, onPageFocus,
-    onBlockContextMenu,
+    onBlockContextMenu, onReorderBlocks, children,
 }) {
     const containerRef = useRef(null);
     const [hoverBlock, setHoverBlock] = useState(null);
+    const [dragBlockId, setDragBlockId] = useState(null);
+    const [dropBlockId, setDropBlockId] = useState(null);
 
     useEffect(() => {
         if (!scrollTarget || !containerRef.current) return;
@@ -220,6 +222,16 @@ export function PageCanvas({
     const editingBlock = editingBlockId ? doc.blocks.find(b => b.id === editingBlockId) : null;
 
     const handleDrop = (e, page) => {
+        const blockId = e.dataTransfer.getData('text/x-mokha-block');
+        if (blockId && dropBlockId && onReorderBlocks) {
+            e.preventDefault();
+            const from = doc.blocks.findIndex((b) => b.id === blockId);
+            const to = doc.blocks.findIndex((b) => b.id === dropBlockId);
+            if (from >= 0 && to >= 0 && from !== to) onReorderBlocks(from, to);
+            setDragBlockId(null);
+            setDropBlockId(null);
+            return;
+        }
         const files = Array.from(e.dataTransfer.files || []).filter(f => f.type.startsWith('image/'));
         const data = e.dataTransfer.getData('application/x-mokha-image');
         if (!files.length && !data) return;
@@ -262,32 +274,65 @@ export function PageCanvas({
                             >
                                 <div
                                     className="absolute inset-0"
-                                    onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
+                                    onDragOver={(e) => {
+                                        e.preventDefault();
+                                        const moving = e.dataTransfer.types.includes('text/x-mokha-block');
+                                        e.dataTransfer.dropEffect = moving ? 'move' : 'copy';
+                                    }}
                                     onDrop={(e) => handleDrop(e, page)}
                                     onPointerDown={() => onPageFocus && onPageFocus(page)}
                                 >
                                     {page.rects.map((r, i) => {
                                         const isSel = selection?.kind === 'block' && selection.id === r.blockId;
                                         const isHover = hoverBlock === r.blockId;
+                                        const isDrop = dropBlockId === r.blockId && dragBlockId && dragBlockId !== r.blockId;
                                         return (
                                             <div
                                                 key={`${r.blockId}-${i}`}
                                                 data-block-rect={r.blockId}
+                                                draggable={!!onReorderBlocks && !editingBlockId}
+                                                onDragStart={(e) => {
+                                                    if (!onReorderBlocks || editingBlockId) return;
+                                                    e.dataTransfer.effectAllowed = 'move';
+                                                    e.dataTransfer.setData('text/x-mokha-block', r.blockId);
+                                                    setDragBlockId(r.blockId);
+                                                    onSelect({ kind: 'block', id: r.blockId });
+                                                }}
+                                                onDragEnd={() => { setDragBlockId(null); setDropBlockId(null); }}
+                                                onDragOver={(e) => {
+                                                    if (!dragBlockId || dragBlockId === r.blockId) return;
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                    setDropBlockId(r.blockId);
+                                                }}
+                                                onDrop={(e) => {
+                                                    const blockId = e.dataTransfer.getData('text/x-mokha-block');
+                                                    if (!blockId || !onReorderBlocks) return;
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                    const from = doc.blocks.findIndex((b) => b.id === blockId);
+                                                    const to = doc.blocks.findIndex((b) => b.id === r.blockId);
+                                                    if (from >= 0 && to >= 0 && from !== to) onReorderBlocks(from, to);
+                                                    setDragBlockId(null);
+                                                    setDropBlockId(null);
+                                                }}
                                                 onMouseEnter={() => setHoverBlock(r.blockId)}
                                                 onMouseLeave={() => setHoverBlock(h => (h === r.blockId ? null : h))}
                                                 onClick={(e) => { e.stopPropagation(); onSelect({ kind: 'block', id: r.blockId }); }}
                                                 onDoubleClick={(e) => { e.stopPropagation(); onStartEdit(r.blockId); }}
                                                 onContextMenu={(e) => onBlockContextMenu && onBlockContextMenu(e, r.blockId)}
+                                                title="Drag to reorder · double-click to edit · right-click for more"
                                                 style={{
                                                     position: 'absolute',
                                                     left: (r.x - 1) * scale,
                                                     top: (r.y - 0.5) * scale,
                                                     width: (r.width + 2) * scale,
                                                     height: (r.height + 1) * scale,
-                                                    cursor: 'text',
+                                                    cursor: onReorderBlocks ? 'grab' : 'text',
                                                     borderRadius: 3,
-                                                    outline: isSel ? '1.5px solid rgba(59,130,246,0.9)' : isHover ? '1px dashed rgba(59,130,246,0.6)' : undefined,
-                                                    background: isSel ? 'rgba(59,130,246,0.05)' : undefined,
+                                                    outline: isDrop ? '2px solid rgba(16,185,129,0.95)' : isSel ? '1.5px solid rgba(59,130,246,0.9)' : isHover ? '1px dashed rgba(59,130,246,0.6)' : undefined,
+                                                    background: isDrop ? 'rgba(16,185,129,0.12)' : isSel ? 'rgba(59,130,246,0.05)' : undefined,
+                                                    opacity: dragBlockId === r.blockId ? 0.45 : 1,
                                                     zIndex: 10,
                                                 }}
                                             />
@@ -323,6 +368,7 @@ export function PageCanvas({
                     );
                 })}
             </div>
+            {children}
         </div>
     );
 }
