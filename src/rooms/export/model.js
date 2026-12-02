@@ -1,4 +1,5 @@
 import { uid } from '../../core/ids';
+import { defaultBrand, normalizeBrand } from './branding';
 
 // Geometry is in millimetres, type sizes and vertical spacing in points.
 export const MM_PER_INCH = 25.4;
@@ -217,9 +218,16 @@ export function createDocument({ title = 'Untitled Document', presetId = 'screen
         },
         titlePage: { show: preset.titlePage, title, credit: 'Written by', author, contact: '', draft: '' },
         styles: clone(preset.styles),
+        brand: defaultBrand(),
         blocks: [],
         images: [],
     };
+}
+
+/** Ensure older saved documents still have a usable brand block. */
+export function ensureDocumentBrand(doc) {
+    if (!doc) return doc;
+    return { ...doc, brand: normalizeBrand(doc.brand) };
 }
 
 /** Replaces page setup and styles with a preset, keeping content, images and per-block overrides. */

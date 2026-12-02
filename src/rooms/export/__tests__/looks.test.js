@@ -11,6 +11,13 @@ describe('export looks', () => {
         const source = createDocument({ presetId: 'storyboard' });
         source.page.margins.left = 33;
         source.styles.action.fontSize = 17;
+        source.brand = {
+            ...source.brand,
+            templateId: 'framed-classic',
+            frame: { ...source.brand.frame, show: true, style: 'double' },
+            logo: { ...source.brand.logo, assetId: 'logo-42', size: 'L', showOnPages: true },
+            titleLayout: 'banner',
+        };
         const look = captureLook(source, '  Pitch deck  ');
         const target = createDocument({ presetId: 'screenplay', author: 'Someone' });
         target.blocks = [createBlock('action', 'Hello')];
@@ -20,8 +27,24 @@ describe('export looks', () => {
         expect(result.styles.action.fontSize).toBe(17);
         expect(result.blocks).toBe(target.blocks);
         expect(result.titlePage.author).toBe('Someone');
+        expect(result.brand.templateId).toBe('framed-classic');
+        expect(result.brand.logo.assetId).toBe('logo-42');
+        expect(result.brand.logo.size).toBe('L');
+        expect(result.brand.titleLayout).toBe('banner');
         look.styles.action.fontSize = 99;
+        look.brand.logo.assetId = 'mutated';
         expect(result.styles.action.fontSize).toBe(17);
+        expect(result.brand.logo.assetId).toBe('logo-42');
+    });
+
+    test('older looks without brand still apply page and styles', () => {
+        const look = captureLook(createDocument({ presetId: 'promptSheet' }), 'Legacy');
+        delete look.brand;
+        const doc = createDocument({ presetId: 'screenplay' });
+        const before = doc.brand.templateId;
+        const result = applyLook(doc, look);
+        expect(result.presetId).toBe('promptSheet');
+        expect(result.brand.templateId).toBe(before);
     });
 
     test('looks persist and survive corrupt storage', () => {

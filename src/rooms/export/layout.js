@@ -1,5 +1,6 @@
 import { contentBox, fontCss, isBlockVisible, pageDimensions, PT_PER_MM, resolveStyle } from './model';
 import { loadScriptStyles } from '../../core/scriptStyles';
+import { normalizeBrand, titleLogoRect } from './branding';
 
 // The layout engine decides every line break and page break itself, so the
 // Studio canvas, the PDF and the page count always agree. Renderers position
@@ -196,13 +197,38 @@ function imageHeight(image) {
 
 function layoutTitlePage(doc, dims, measure) {
     const tp = doc.titlePage || {};
+    const brand = normalizeBrand(doc.brand);
+    const layout = brand.titleLayout || 'classic';
     const base = resolveStyle(doc, { type: 'title' });
-    const style = { ...base, align: 'center', underline: base.underline, spaceBefore: 0, spaceAfter: 0 };
-    const plain = { ...style, underline: false, uppercase: false, bold: false };
+    const accentColor = layout === 'banner' && brand.enabled && brand.background.mode !== 'none'
+        ? '#f8fafc'
+        : base.color;
+    const style = {
+        ...base,
+        align: 'center',
+        underline: layout === 'minimal' ? false : base.underline,
+        bold: layout === 'banner' ? true : base.bold,
+        color: accentColor,
+        fontSize: layout === 'banner' ? Math.max(base.fontSize, 28) : layout === 'minimal' ? Math.max(base.fontSize, 18) : base.fontSize,
+        spaceBefore: 0,
+        spaceAfter: 0,
+    };
+    const plain = { ...style, underline: false, uppercase: false, bold: false, fontSize: Math.min(style.fontSize, 14), color: layout === 'banner' ? '#cbd5e1' : base.color };
     const lines = [];
     const width = dims.width - 50;
     const x = 25;
-    let y = dims.height * 0.36;
+    const logoRect = titleLogoRect(brand, dims.width, dims.height, layout);
+    let y;
+    if (layout === 'logoTop') y = logoRect ? logoRect.y + logoRect.h + 10 : dims.height * 0.28;
+    else if (layout === 'banner') y = dims.height * 0.42;
+    else if (layout === 'minimal') y = dims.height * 0.40;
+    else y = dims.height * 0.36;
+
+    // When classic layout has a top logo, keep title block clear of it.
+    if (layout === 'classic' && logoRect && logoRect.y < y) {
+        y = Math.max(y, logoRect.y + logoRect.h + 8);
+    }
+
     const add = (text, st, gapAfter) => {
         if (!text) return;
         const shown = st.uppercase ? text.toUpperCase() : text;
@@ -212,20 +238,26 @@ function layoutTitlePage(doc, dims, measure) {
         });
         y += gapAfter;
     };
-    add(tp.title || doc.title, style, ptToMm(base.fontSize) * 2.5);
-    add(tp.credit, plain, ptToMm(base.fontSize));
+    add(tp.title || doc.title, style, ptToMm(style.fontSize) * (layout === 'minimal' ? 1.4 : 2.5));
+    if (layout !== 'minimal') add(tp.credit, plain, ptToMm(plain.fontSize));
     add(tp.author, plain, 0);
-    const small = { ...plain, align: 'left' };
+
+    // title-below logo sits under the author block when requested.
+    if (logoRect && (brand.logo.placement === 'title-below' || (layout === 'minimal' && brand.logo.showOnTitle))) {
+        // geometry already computed by titleLogoRect; PageSheet paints it.
+    }
+
+    const small = { ...plain, align: 'left', color: layout === 'banner' ? '#94a3b8' : plain.color };
     let by = dims.height - 25 - lineHeightMm(small) * 4;
     String(tp.contact || '').split('\n').filter(Boolean).forEach(t => {
         lines.push({ blockId: '__title__', x: 25, y: by, width: width / 2, height: lineHeightMm(small), text: t, style: small, last: true });
         by += lineHeightMm(small);
     });
     if (tp.draft) {
-        const right = { ...plain, align: 'right' };
+        const right = { ...plain, align: 'right', color: small.color };
         lines.push({ blockId: '__title__', x: dims.width / 2, y: dims.height - 25 - lineHeightMm(right), width: dims.width / 2 - 25, height: lineHeightMm(right), text: tp.draft, style: right, last: true });
     }
-    return lines;
+    return { lines, brandLogo: logoRect };
 }
 
 /**
@@ -401,13 +433,15 @@ export function layoutDocument(doc, { measure = approxMeasure, scriptStyles = nu
 
     const pages = [];
     if (doc.titlePage && doc.titlePage.show) {
+        const titleLayout = layoutTitlePage(doc, dims, measure);
         pages.push({
             index: 0,
             kind: 'title',
             contentIndex: -1,
             number: null,
             numberText: '',
-            lines: layoutTitlePage(doc, dims, measure),
+            lines: titleLayout.lines,
+            brandLogo: titleLayout.brandLogo || null,
             boxes: [],
             rects: [],
             images: freeImages.filter(img => img.page === -1).map(img => ({ image: img, x: img.x, y: img.y, w: img.w, h: img.h, inline: false })),

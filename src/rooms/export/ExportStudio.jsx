@@ -24,6 +24,8 @@ import { resolveBrowserInsert } from './browserInsert';
 import { applyLook, captureLook, documentStats, fitZoom, getDefaultAuthor, loadLooks, saveLooks, setDefaultAuthor, withCreditFooter } from './looks';
 import { useScriptStyles, paletteColorForName, setCharacterColor, setLocationColor } from '../../core/scriptStyles';
 import { swapInExportDoc, swapInProScript, swapInShotsProject } from '../../core/roleSwap';
+import { applyBrandTemplate, patchBrand } from './branding';
+import { cropAvatarFile } from '../../core/avatarCrop';
 
 const BASE_SCALE = 96 / 25.4;
 const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -83,7 +85,12 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
     const scriptStyles = useScriptStyles();
     const measure = useMemo(() => createCanvasMeasurer(), [fontsReady]);
     const layout = useMemo(() => (doc ? layoutDocument(doc, { measure, scriptStyles }) : null), [doc, measure, scriptStyles]);
-    const assetIds = useMemo(() => (doc ? Array.from(new Set(doc.images.map(i => i.assetId))) : []), [doc]);
+    const assetIds = useMemo(() => {
+        if (!doc) return [];
+        const ids = doc.images.map(i => i.assetId);
+        if (doc.brand?.logo?.assetId) ids.push(doc.brand.logo.assetId);
+        return Array.from(new Set(ids.filter(Boolean)));
+    }, [doc]);
     const assetUrl = useAssetUrls(store, assetIds);
 
     // ── Source link ──────────────────────────────────────────────────────
@@ -421,6 +428,21 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
             return next;
         }));
     }, []);
+
+    const uploadBrandLogo = useCallback(async (file) => {
+        if (!file) return;
+        try {
+            // Square-fit the logo for consistent sheet placement, then store as an asset.
+            const cropped = await cropAvatarFile(file, { size: 512 });
+            const res = await fetch(cropped);
+            const blob = await res.blob();
+            const assetId = await store.putAsset(new File([blob], 'brand-logo.jpg', { type: 'image/jpeg' }));
+            commit((d) => patchBrand(d, { logo: { assetId } }));
+            toast('Logo added to branding', 'success');
+        } catch (e) {
+            toast(e.message || 'Could not add logo', 'warning');
+        }
+    }, [store, commit, toast]);
 
     const applyRoleSwap = useCallback((kind, nameA, nameB) => {
         const a = String(nameA || '').trim();
@@ -1009,6 +1031,10 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
                         defaultAuthor={defaultAuthor}
                         onDefaultAuthor={changeDefaultAuthor}
                         scriptStyles={scriptStyles}
+                        logoUrl={doc.brand?.logo?.assetId ? assetUrl(doc.brand.logo.assetId) : ''}
+                        onApplyBrandTemplate={(id) => onDoc((d) => applyBrandTemplate(d, id))}
+                        onPatchBrand={(patch) => onDoc((d) => patchBrand(d, patch))}
+                        onUploadBrandLogo={uploadBrandLogo}
                         onEditText={editText}
                         onUnlink={(id) => onDoc(d => ({ ...d, blocks: d.blocks.map(b => (b.id === id ? { ...b, sourceRef: null, readOnly: false, missing: false } : b)) }))}
                         describeRef={(ref) => (ref.kind === 'pro' ? 'this line of the Pro Script' : ref.field === 'prompt' ? "this shot's prompt override" : ref.field === 'subject' ? "this shot's action" : 'this element')}

@@ -1,4 +1,5 @@
 import { BRAND } from '../../data/brand';
+import { normalizeBrand } from './branding';
 import { isBlockVisible } from './model';
 
 const LOOKS_KEY = 'mokha_export_looks';
@@ -18,19 +19,22 @@ export function captureLook(doc, name) {
         page: clone({ size, orientation, width, height, margins, pageNumbers, header, footer, screenplayRules }),
         styles: clone(doc.styles),
         titlePageShow: !!doc.titlePage?.show,
+        brand: clone(normalizeBrand(doc.brand)),
     };
 }
 
 /** Applies a saved look; the document's text, images, title page details and per-block overrides stay as they are. */
 export function applyLook(doc, look) {
     if (!look || !look.page || !look.styles) return doc;
-    return {
+    const next = {
         ...doc,
         presetId: look.presetId || doc.presetId,
         page: { ...doc.page, ...clone(look.page) },
         styles: clone(look.styles),
         titlePage: { ...doc.titlePage, show: look.titlePageShow },
     };
+    if (look.brand) next.brand = normalizeBrand(clone(look.brand));
+    return next;
 }
 
 export function loadLooks(storage = typeof localStorage !== 'undefined' ? localStorage : null) {

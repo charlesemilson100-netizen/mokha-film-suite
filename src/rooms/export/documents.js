@@ -1,5 +1,5 @@
 import { uid } from '../../core/ids';
-import { documentSummary } from './model';
+import { documentSummary, ensureDocumentBrand } from './model';
 
 const COLLECTION = 'documents';
 
@@ -11,7 +11,7 @@ export function listDocuments(store) {
 
 export function loadDocument(store, id) {
     const doc = store.get(COLLECTION, id);
-    return doc ? JSON.parse(JSON.stringify(doc)) : null;
+    return doc ? ensureDocumentBrand(JSON.parse(JSON.stringify(doc))) : null;
 }
 
 export function saveDocument(store, doc, { origin = 'export-studio' } = {}) {

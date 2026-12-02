@@ -12,6 +12,13 @@ import {
     setParentheticalPlacement,
     setTypeColor,
 } from '../../core/scriptStyles';
+import {
+    BRAND_TEMPLATES,
+    FRAME_STYLES,
+    LOGO_PLACEMENTS,
+    TITLE_LAYOUTS,
+    normalizeBrand,
+} from './branding';
 
 const PAGE_NUMBER_POSITIONS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'];
 
@@ -128,7 +135,107 @@ function ScriptColorsSection({ doc, scriptStyles }) {
     );
 }
 
-function PageTab({ doc, onDoc, onApplyPreset, contentPageCount, stats, looks, onSaveLook, onApplyLook, onDeleteLook, onCreditFooter, defaultAuthor, onDefaultAuthor, scriptStyles }) {
+function BrandingSection({ doc, logoUrl, onApplyBrandTemplate, onPatchBrand, onUploadBrandLogo }) {
+    const brand = normalizeBrand(doc.brand);
+    const fileRef = useRef(null);
+    return (
+        <Section title="Branding" right={<Toggle checked={brand.enabled} onChange={(v) => onPatchBrand({ enabled: v })} />}>
+            <div className="text-[10px] text-neutral-500 leading-snug">Page look for the canvas and PDF: background, frame, logo and first-page layout. Story text stays untouched.</div>
+            <div className="grid grid-cols-1 gap-1.5" data-brand-templates="true">
+                {BRAND_TEMPLATES.map((tpl) => (
+                    <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => onApplyBrandTemplate(tpl.id)}
+                        className={`flex items-center gap-2 px-2 py-1.5 rounded-md border text-left ${brand.templateId === tpl.id ? 'border-primary/60 bg-primary/10' : 'border-white/10 hover:bg-white/5'}`}
+                    >
+                        <span className="w-8 h-8 rounded overflow-hidden shrink-0 border border-white/10" style={{ background: `linear-gradient(135deg, ${tpl.swatch[0]}, ${tpl.swatch[1]})` }} />
+                        <span className="min-w-0">
+                            <span className="block text-[11px] font-bold text-neutral-100">{tpl.label}</span>
+                            <span className="block text-[9px] text-neutral-500 truncate">{tpl.description}</span>
+                        </span>
+                    </button>
+                ))}
+            </div>
+            <Row label="Background">
+                <SelectField
+                    value={brand.background.mode}
+                    onChange={(v) => onPatchBrand({ background: { mode: v } })}
+                    options={[{ value: 'none', label: 'None (white)' }, { value: 'solid', label: 'Solid color' }, { value: 'gradient', label: 'Gradient' }]}
+                />
+            </Row>
+            {brand.background.mode !== 'none' && (
+                <Row label="Color"><ColorField value={brand.background.color} onChange={(v) => onPatchBrand({ background: { color: v } })} /></Row>
+            )}
+            {brand.background.mode === 'gradient' && (
+                <>
+                    <Row label="Color 2"><ColorField value={brand.background.color2} onChange={(v) => onPatchBrand({ background: { color2: v } })} /></Row>
+                    <Row label="Angle"><NumberField value={brand.background.angle} min={0} max={360} onChange={(v) => onPatchBrand({ background: { angle: v } })} suffix="°" /></Row>
+                </>
+            )}
+            <Section title="Frame" right={<Toggle checked={brand.frame.show} onChange={(v) => onPatchBrand({ frame: { show: v } })} />}>
+                {brand.frame.show && (
+                    <>
+                        <Row label="Style">
+                            <SelectField
+                                value={brand.frame.style}
+                                onChange={(v) => onPatchBrand({ frame: { style: v } })}
+                                options={FRAME_STYLES.map((s) => ({ value: s, label: s }))}
+                            />
+                        </Row>
+                        <Row label="Color"><ColorField value={brand.frame.color} onChange={(v) => onPatchBrand({ frame: { color: v } })} /></Row>
+                        <Row label="Inset"><NumberField value={brand.frame.insetMm} min={2} max={30} step={0.5} onChange={(v) => onPatchBrand({ frame: { insetMm: v } })} suffix="mm" /></Row>
+                    </>
+                )}
+            </Section>
+            <div className="text-[9px] font-black uppercase tracking-[0.18em] text-neutral-600 pt-1">Logo</div>
+            <div className="flex items-center gap-2">
+                {logoUrl
+                    ? <img src={logoUrl} alt="" className="w-10 h-10 rounded-md object-cover border border-white/10" />
+                    : <span className="w-10 h-10 rounded-md bg-white/5 border border-dashed border-white/15" />}
+                <div className="flex flex-col gap-1">
+                    <button type="button" onClick={() => fileRef.current?.click()} className="px-2 py-1 rounded-md text-[10px] font-bold border border-white/10 text-neutral-200 hover:bg-white/5">Upload logo</button>
+                    {brand.logo.assetId && (
+                        <button type="button" onClick={() => onPatchBrand({ logo: { assetId: null } })} className="px-2 py-1 rounded-md text-[10px] font-bold text-red-400 hover:bg-red-500/10">Clear</button>
+                    )}
+                </div>
+                <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) onUploadBrandLogo(f); e.target.value = ''; }} />
+            </div>
+            <Toggle checked={brand.logo.showOnTitle} onChange={(v) => onPatchBrand({ logo: { showOnTitle: v } })} label="Show on title page" />
+            <Toggle checked={brand.logo.showOnPages} onChange={(v) => onPatchBrand({ logo: { showOnPages: v } })} label="Show on every story page" />
+            <Row label="Placement">
+                <SelectField
+                    value={brand.logo.placement}
+                    onChange={(v) => onPatchBrand({ logo: { placement: v } })}
+                    options={LOGO_PLACEMENTS.map((p) => ({ value: p, label: p.replace(/-/g, ' ') }))}
+                />
+            </Row>
+            <Row label="Size">
+                <div className="flex gap-1 flex-1">
+                    {['S', 'M', 'L'].map((s) => (
+                        <button
+                            key={s}
+                            type="button"
+                            onClick={() => onPatchBrand({ logo: { size: s } })}
+                            className={`flex-1 py-1 rounded-md text-[10px] font-black border ${brand.logo.size === s ? 'bg-primary/20 border-primary/60 text-primary' : 'border-white/10 text-neutral-400'}`}
+                        >
+                            {s}
+                        </button>
+                    ))}
+                </div>
+            </Row>
+            <Row label="Title layout">
+                <SelectField
+                    value={brand.titleLayout}
+                    onChange={(v) => onPatchBrand({ titleLayout: v })}
+                    options={TITLE_LAYOUTS.map((l) => ({ value: l, label: l === 'logoTop' ? 'Logo on top' : l }))}
+                />
+            </Row>
+        </Section>
+    );
+}
+
+function PageTab({ doc, onDoc, onApplyPreset, contentPageCount, stats, looks, onSaveLook, onApplyLook, onDeleteLook, onCreditFooter, defaultAuthor, onDefaultAuthor, scriptStyles, logoUrl, onApplyBrandTemplate, onPatchBrand, onUploadBrandLogo }) {
     const page = doc.page;
     const setPage = (patch, coalesce) => onDoc(d => ({ ...d, page: { ...d.page, ...patch } }), coalesce);
     const setMargin = (side, v) => onDoc(d => ({ ...d, page: { ...d.page, margins: { ...d.page.margins, [side]: v } } }), `margin-${side}`);
@@ -144,6 +251,15 @@ function PageTab({ doc, onDoc, onApplyPreset, contentPageCount, stats, looks, on
                 <div className="text-[10px] text-neutral-500 leading-snug">{PRESETS[doc.presetId]?.description} Changing preset restyles everything but keeps your content, images and per-block overrides.</div>
             </Section>
             <LooksSection looks={looks} onSave={onSaveLook} onApply={onApplyLook} onDelete={onDeleteLook} />
+            {onPatchBrand && (
+                <BrandingSection
+                    doc={doc}
+                    logoUrl={logoUrl}
+                    onApplyBrandTemplate={onApplyBrandTemplate}
+                    onPatchBrand={onPatchBrand}
+                    onUploadBrandLogo={onUploadBrandLogo}
+                />
+            )}
             {scriptStyles && <ScriptColorsSection doc={doc} scriptStyles={scriptStyles} />}
             <Section title="Paper">
                 <Row label="Size">

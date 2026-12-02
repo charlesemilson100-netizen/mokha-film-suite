@@ -1,5 +1,11 @@
 import React from 'react';
 import { fontCss, PT_PER_MM } from './model';
+import {
+    brandPageBackground,
+    contentLogoRect,
+    normalizeBrand,
+    titleLogoRect,
+} from './branding';
 
 // One visual definition of a page, shared by the Studio canvas (px at a zoom
 // scale) and the PDF export (static markup in mm/pt), so both look the same.
@@ -107,6 +113,54 @@ function marginText(doc, page, layout, u) {
     return items;
 }
 
+function BrandFrame({ brand, layout, u }) {
+    const b = normalizeBrand(brand);
+    if (!b.enabled || !b.frame.show) return null;
+    const inset = b.frame.insetMm;
+    const color = b.frame.color || '#111827';
+    const outer = {
+        position: 'absolute',
+        left: u.len(inset),
+        top: u.len(inset),
+        width: u.len(layout.width - inset * 2),
+        height: u.len(layout.height - inset * 2),
+        boxSizing: 'border-box',
+        pointerEvents: 'none',
+        zIndex: 2,
+    };
+    if (b.frame.style === 'double') {
+        return (
+            <>
+                <div data-brand-frame="outer" style={{ ...outer, border: `${u.len(0.6)} solid ${color}` }} />
+                <div data-brand-frame="inner" style={{ ...outer, left: u.len(inset + 2), top: u.len(inset + 2), width: u.len(layout.width - (inset + 2) * 2), height: u.len(layout.height - (inset + 2) * 2), border: `${u.len(0.3)} solid ${color}` }} />
+            </>
+        );
+    }
+    const width = b.frame.style === 'bold' ? 1.2 : 0.45;
+    return <div data-brand-frame="true" style={{ ...outer, border: `${u.len(width)} solid ${color}` }} />;
+}
+
+function BrandLogo({ rect, src, u }) {
+    if (!rect || !src) return null;
+    return (
+        <div
+            data-brand-logo="true"
+            style={{
+                position: 'absolute',
+                left: u.len(rect.x),
+                top: u.len(rect.y),
+                width: u.len(rect.w),
+                height: u.len(rect.h),
+                zIndex: 3,
+                overflow: 'hidden',
+                borderRadius: u.len(1),
+            }}
+        >
+            <img src={src} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+        </div>
+    );
+}
+
 /**
  * @param scale  px per mm, or 'print' for physical units
  * @param assetUrl  (assetId) => url
@@ -114,19 +168,29 @@ function marginText(doc, page, layout, u) {
  */
 export function PageSheet({ page, layout, doc, scale, assetUrl, hiddenBlockId, children, className, style }) {
     const u = makeUnits(scale);
+    const brand = normalizeBrand(doc.brand);
+    const background = brandPageBackground(brand, { pageKind: page.kind });
+    const logoSrc = brand.logo.assetId && assetUrl ? assetUrl(brand.logo.assetId) : '';
+    const logoRect = page.kind === 'title'
+        ? (page.brandLogo || titleLogoRect(brand, layout.width, layout.height, brand.titleLayout))
+        : contentLogoRect(brand, layout.width, layout.height, doc.page.margins);
+
     return (
         <div
             className={className}
             data-page-index={page.index}
+            data-brand-template={brand.templateId}
             style={{
                 position: 'relative',
                 width: u.len(layout.width),
                 height: u.len(layout.height),
-                background: '#ffffff',
+                background,
                 overflow: 'hidden',
                 ...style,
             }}
         >
+            <BrandFrame brand={brand} layout={layout} u={u} />
+            <BrandLogo rect={logoRect} src={logoSrc} u={u} />
             {page.boxes.map((b, i) => (
                 <div key={`b${i}`} style={{ position: 'absolute', left: u.len(b.x), top: u.len(b.y), width: u.len(b.width), height: u.len(b.height), background: b.style.highlight || 'transparent', border: b.style.boxed ? `${u.len(0.3)} solid #d1d5db` : undefined, borderRadius: u.len(1.2), boxSizing: 'border-box' }} />
             ))}
