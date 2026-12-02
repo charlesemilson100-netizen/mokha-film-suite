@@ -55,13 +55,13 @@ export default function App() {
               const now = Date.now();
               if (lastCheck && now - parseInt(lastCheck) < 86400000) return;
               // Fetch latest version from GitHub releases (replace with your own endpoint)
-              fetch('https://api.github.com/repos/mokhafilm/suite/releases/latest', { signal: AbortSignal.timeout(5000) })
+              fetch('https://api.github.com/repos/charlesemilson100-netizen/mokha-film-suite/releases/latest', { signal: AbortSignal.timeout(5000) })
                   .then(r => r.json())
                   .then(data => {
                       localStorage.setItem('mokha_update_check', String(now));
                       const latest = (data.tag_name || '').replace(/^v/, '');
                       if (latest && latest !== APP_VERSION) {
-                          setUpdateAvailable({ version: latest, url: data.html_url || 'https://github.com/mokhafilm/suite/releases' });
+                          setUpdateAvailable({ version: latest, url: data.html_url || 'https://github.com/charlesemilson100-netizen/mokha-film-suite/releases' });
                       }
                   })
                   .catch(() => { /* silent fail — no internet or repo not set up yet */ });
@@ -94,7 +94,7 @@ export default function App() {
           const [showOnboardingTour, setShowOnboardingTour] = React.useState(() => !localStorage.getItem('mokha_onboarding_done'));
           const [onboardingStep, setOnboardingStep] = React.useState(0);
           const ONBOARDING_STEPS = [
-              { title: `Welcome to MOKHA FILM Suite v${APP_VERSION}`, body: `Created by ${BRAND.owner}. The professional AI director toolkit for building cinematic shot sequences, scenes, and full movie scripts — 100% offline.`, icon: 'Clapperboard', highlight: null },
+              { title: `Welcome to MOKHA FILM Suite v${APP_VERSION}`, body: `Created by ${BRAND.owner}. Version 7 brings Cinema Room with Seedance, Veo, Kling, custom APIs and @character tagging — plus Export Studio, Browser Bridge and Backups. Built for cinematic shot sequences, scenes and full scripts, offline.`, icon: 'Clapperboard', highlight: null },
               { title: 'Build Your Shot', body: 'Use the left panel to set your shot type, lens, lighting, camera movement, and more. The prompt preview updates in real time.', icon: 'Camera', highlight: null },
               { title: 'Quick Shot Presets', body: 'Click any preset to instantly fill all visual parameters. Right-click a preset for more options like applying to all shots or saving as custom.', icon: 'Wand2', highlight: null },
               { title: 'Scene Manager', body: 'Organize shots into scenes on the right panel. Right-click any shot or scene for a full action menu — director styles, color tags, move, duplicate and more.', icon: 'Film', highlight: null },

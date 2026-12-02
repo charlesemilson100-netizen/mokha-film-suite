@@ -1,6 +1,6 @@
 {
   "name": "mokha-film-suite",
-  "version": "7.1.0",
+  "version": "7.4.4",
   "description": "MOKHA FILM Suite - Professional AI Film Prompt Builder",
   "main": "electron/main.js",
   "homepage": "./",
@@ -72,7 +72,8 @@
         "portable"
       ],
       "icon": "assets/icon.ico",
-      "signAndEditExecutable": false
+      "signAndEditExecutable": true,
+      "artifactName": "MOKHA.FILM.Suite.${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -83,7 +84,8 @@
       "installerIcon": "assets/installerIcon.ico",
       "uninstallerIcon": "assets/installerIcon.ico",
       "installerHeader": "assets/installerHeader.bmp",
-      "installerSidebar": "assets/installerSidebar.bmp"
+      "installerSidebar": "assets/installerSidebar.bmp",
+      "artifactName": "MOKHA.FILM.Suite.Setup.${version}.${ext}"
     },
     "mac": {
       "target": [
