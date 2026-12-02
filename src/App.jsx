@@ -2523,10 +2523,17 @@ export default function App() {
           // Bus listeners read handlers through a ref so they always see current state.
           const busHandlersRef = useRef({});
           // While Export Studio is open the editor is hidden behind it, so browser text lands in the document.
-          const insertBrowserText = (text) => {
-              if (activeRoomRef.current && activeRoomRef.current.id === 'export-studio' && appBus.listenerCount(BUS_EVENTS.ADD_EXPORT_NOTE) > 0) {
-                  appBus.emit(BUS_EVENTS.ADD_EXPORT_NOTE, { text });
-                  return;
+          // Prefer the selected story line; fall back to a note.
+          const insertBrowserText = (text, { mode = 'replace' } = {}) => {
+              if (activeRoomRef.current && activeRoomRef.current.id === 'export-studio') {
+                  if (appBus.listenerCount(BUS_EVENTS.APPLY_EXPORT_BROWSER_TEXT) > 0) {
+                      appBus.emit(BUS_EVENTS.APPLY_EXPORT_BROWSER_TEXT, { text, mode });
+                      return;
+                  }
+                  if (appBus.listenerCount(BUS_EVENTS.ADD_EXPORT_NOTE) > 0) {
+                      appBus.emit(BUS_EVENTS.ADD_EXPORT_NOTE, { text });
+                      return;
+                  }
               }
               handleSendBrowserTextToEditor(text);
           };
@@ -2549,7 +2556,7 @@ export default function App() {
                   appBus.on(BUS_EVENTS.OPEN_ROOM, ({ id, params }) => busHandlersRef.current.openRoomView(id, params)),
                   appBus.on(BUS_EVENTS.CLOSE_ROOM, () => setActiveRoom(null)),
                   appBus.on(BUS_EVENTS.SEND_TO_BROWSER, (payload) => busHandlersRef.current.sendTextToAI(payload)),
-                  appBus.on(BUS_EVENTS.INSERT_INTO_EDITOR, ({ text }) => handleSendBrowserTextToEditorRef.current(text))
+                  appBus.on(BUS_EVENTS.INSERT_INTO_EDITOR, ({ text, mode }) => busHandlersRef.current.insertIntoEditor(text, { mode }))
               ];
               return () => offs.forEach(off => off());
           }, []);
@@ -2559,10 +2566,15 @@ export default function App() {
               const bridge = window.electronAPI && window.electronAPI.browser;
               if (!bridge || !bridge.onToApp) return undefined;
               return bridge.onToApp(({ action, text }) => {
-                  if (action === 'insert-editor') busHandlersRef.current.insertIntoEditor(text);
+                  if (action === 'insert-editor') busHandlersRef.current.insertIntoEditor(text, { mode: 'replace' });
                   else if (action === 'export-note') {
-                      if (appBus.listenerCount(BUS_EVENTS.ADD_EXPORT_NOTE) > 0) appBus.emit(BUS_EVENTS.ADD_EXPORT_NOTE, { text });
-                      else busHandlersRef.current.openRoomView('export-studio', { pendingNote: text });
+                      if (appBus.listenerCount(BUS_EVENTS.APPLY_EXPORT_BROWSER_TEXT) > 0) {
+                          appBus.emit(BUS_EVENTS.APPLY_EXPORT_BROWSER_TEXT, { text, mode: 'note' });
+                      } else if (appBus.listenerCount(BUS_EVENTS.ADD_EXPORT_NOTE) > 0) {
+                          appBus.emit(BUS_EVENTS.ADD_EXPORT_NOTE, { text });
+                      } else {
+                          busHandlersRef.current.openRoomView('export-studio', { pendingNote: text });
+                      }
                       addToast('Added to Export Studio as a note ✓', 'success');
                   } else if (action === 'toast') addToast(text, 'info');
               });

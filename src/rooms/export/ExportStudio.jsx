@@ -16,7 +16,8 @@ import { Inspector } from './Inspector';
 import { Library } from './Library';
 import { EXPORT_FORMATS, exportDocument } from './render';
 import { BlockMenu } from './BlockMenu';
-import { AI_TARGETS, loadAiTemplates } from '../../core/aiBridge';
+import { AI_TARGETS, getAiTarget, loadAiTemplates } from '../../core/aiBridge';
+import { resolveBrowserInsert } from './browserInsert';
 import { applyLook, captureLook, documentStats, fitZoom, getDefaultAuthor, loadLooks, saveLooks, setDefaultAuthor, withCreditFooter } from './looks';
 
 const BASE_SCALE = 96 / 25.4;
@@ -244,6 +245,9 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
         else createDoc({}).then(() => setTimeout(() => addNote(text), 0));
     }), [addNote, createDoc]);
 
+    const selectionRef = useRef(selection);
+    selectionRef.current = selection;
+
     // ── Autosave ─────────────────────────────────────────────────────────
     useEffect(() => {
         if (!doc || view !== 'editor') return undefined;
@@ -358,7 +362,77 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
         setScrollTarget({ kind: 'block', id: block.id, at: Date.now() });
     }, [commit]);
 
+    const applyBrowserText = useCallback(({ text, mode = 'replace' } = {}) => {
+        if (!docRef.current) {
+            createDoc({}).then(() => setTimeout(() => addNote(text), 0));
+            return;
+        }
+        const plan = resolveBrowserInsert({
+            text,
+            mode,
+            blocks: docRef.current.blocks,
+            selection: selectionRef.current
+        });
+        if (plan.type === 'none') return;
+        if (plan.type === 'note') {
+            addNote(plan.text);
+            toast('Added as a note — select a story line first to paste into it', 'info');
+            return;
+        }
+        if (plan.type === 'below') {
+            insertBlockAfter(plan.blockId, 'action', plan.text);
+            toast('Inserted AI text below the selected line', 'success');
+            return;
+        }
+        if (plan.type === 'replace') {
+            editText(plan.blockId, plan.text);
+            setSelection({ kind: 'block', id: plan.blockId });
+            setScrollTarget({ kind: 'block', id: plan.blockId, at: Date.now() });
+            toast(mode === 'append' ? 'Appended AI text to the selected line' : 'Pasted AI text into the selected line', 'success');
+        }
+    }, [addNote, createDoc, editText, insertBlockAfter, toast]);
+
+    useEffect(() => appBus.on(BUS_EVENTS.APPLY_EXPORT_BROWSER_TEXT, applyBrowserText), [applyBrowserText]);
+
     const browserApi = typeof window !== 'undefined' && window.electronAPI ? window.electronAPI.browser : null;
+    const openBrowser = useCallback((url, promptText) => {
+        const open = contextRef.current.openStudioBrowser;
+        if (!open) {
+            toast('Studio Browser needs the desktop app', 'warning');
+            return;
+        }
+        open(url, promptText);
+    }, [toast]);
+
+    const selectedBlockText = useCallback(() => {
+        const sel = selectionRef.current;
+        if (!sel || sel.kind !== 'block' || !docRef.current) return '';
+        const block = docRef.current.blocks.find((b) => b.id === sel.id);
+        return String((block && block.text) || '').trim();
+    }, []);
+
+    const sendSelectionToAI = useCallback((targetId) => {
+        const text = selectedBlockText();
+        const send = contextRef.current.sendTextToAI;
+        if (!text) {
+            openBrowser(getAiTarget(targetId).url);
+            toast('Opened the browser — select a line to send its text next time', 'info');
+            return;
+        }
+        if (send) send({ text, target: targetId, autoSend: true });
+        else openBrowser(getAiTarget(targetId).url, text);
+    }, [openBrowser, selectedBlockText, toast]);
+
+    const insertLastReply = useCallback(async (mode = 'replace') => {
+        if (!(browserApi && browserApi.readLastReply)) {
+            toast('Open ChatGPT or Gemini in the Studio Browser first', 'warning');
+            return;
+        }
+        const result = await browserApi.readLastReply({});
+        if (result && result.success && result.text) applyBrowserText({ text: result.text, mode });
+        else toast((result && result.error) || 'Open ChatGPT or Gemini in the Studio Browser first', 'warning');
+    }, [browserApi, applyBrowserText, toast]);
+
     const handleBlockAction = useCallback(async (action, payload = {}) => {
         const block = docRef.current?.blocks.find(b => b.id === blockMenu?.blockId);
         if (!block) return;
@@ -370,18 +444,22 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
             const send = contextRef.current.sendTextToAI;
             if (send) send({ text, target: payload.target, templateId: payload.templateId, autoSend: payload.autoSend !== false });
         } else if (action === 'insert-reply') {
-            const result = browserApi && browserApi.readLastReply ? await browserApi.readLastReply({}) : null;
-            if (result && result.success && result.text) {
-                insertBlockAfter(block.id, 'action', result.text);
-                toast('Inserted the last AI reply', 'success');
-            } else toast((result && result.error) || 'Open ChatGPT or Gemini in the Studio Browser first', 'warning');
+            setSelection({ kind: 'block', id: block.id });
+            selectionRef.current = { kind: 'block', id: block.id };
+            await insertLastReply('below');
+        } else if (action === 'replace-reply') {
+            setSelection({ kind: 'block', id: block.id });
+            selectionRef.current = { kind: 'block', id: block.id };
+            await insertLastReply('replace');
+        } else if (action === 'open-browser') {
+            openBrowser(payload.url || getAiTarget(payload.target).url, text || undefined);
         } else if (action === 'toggle-hidden') {
             commit(d => ({ ...d, blocks: d.blocks.map(b => (b.id === block.id ? { ...b, hidden: !b.hidden } : b)) }));
         } else if (action === 'delete') {
             commit(d => ({ ...d, blocks: d.blocks.filter(b => b.id !== block.id), images: d.images.map(img => (img.afterBlockId === block.id ? { ...img, anchor: 'free', afterBlockId: null, page: currentPage } : img)) }));
             setSelection(null);
         }
-    }, [blockMenu, startEdit, toast, browserApi, insertBlockAfter, commit, currentPage]);
+    }, [blockMenu, startEdit, toast, insertLastReply, openBrowser, commit, currentPage]);
 
     const deleteBlock = useCallback((id) => {
         commit(d => ({ ...d, blocks: d.blocks.filter(b => b.id !== id), images: d.images.map(img => (img.afterBlockId === id ? { ...img, anchor: 'free', afterBlockId: null, page: currentPage } : img)) }));
@@ -613,6 +691,43 @@ export default function ExportStudio({ params = {}, onClose, context = {} }) {
                     <button onClick={() => setZoom(z => ZOOMS.find(v => v > z + 0.001) || z)} title="Zoom in" className="p-1.5 rounded-md text-neutral-300 hover:bg-white/10"><Icon name="ZoomIn" size={15} /></button>
                     <button onClick={() => fitTo('width')} title="Fit page width (Ctrl+Shift+9)" data-zoom-fit="width" className="px-1.5 py-1 rounded-md text-[10px] font-bold text-neutral-300 hover:bg-white/10">Fit width</button>
                     <button onClick={() => fitTo('page')} title="Fit whole page (Ctrl+Shift+0)" data-zoom-fit="page" className="px-1.5 py-1 rounded-md text-[10px] font-bold text-neutral-300 hover:bg-white/10">Fit page</button>
+                </div>
+                <div className="w-px h-6 bg-white/10 mx-1" />
+                <div className="flex items-center gap-0.5" data-export-browser="true">
+                    <button
+                        type="button"
+                        data-testid="export-open-browser"
+                        onClick={() => {
+                            const text = selectedBlockText();
+                            openBrowser(text ? getAiTarget('chatgpt').url : undefined, text || undefined);
+                        }}
+                        title="Open Studio Browser beside Export Studio"
+                        className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-bold text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 hover:bg-cyan-500/20"
+                    >
+                        <Icon name="Globe" size={14} />Browser
+                    </button>
+                    {AI_TARGETS.map((t) => (
+                        <button
+                            key={t.id}
+                            type="button"
+                            data-testid={`export-send-${t.id}`}
+                            onClick={() => sendSelectionToAI(t.id)}
+                            title={`Send the selected line to ${t.label}`}
+                            className="px-2 py-1.5 rounded-md text-[10px] font-black uppercase tracking-wide text-neutral-300 hover:bg-white/10"
+                        >
+                            {t.label}
+                        </button>
+                    ))}
+                    <button
+                        type="button"
+                        data-testid="export-insert-reply"
+                        onClick={() => insertLastReply('replace')}
+                        disabled={!(browserApi && browserApi.readLastReply)}
+                        title="Paste the last AI reply into the selected line"
+                        className="px-2 py-1.5 rounded-md text-[10px] font-black uppercase tracking-wide text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-30"
+                    >
+                        Paste reply
+                    </button>
                 </div>
                 <div className="w-px h-6 bg-white/10 mx-1" />
                 <select value={doc.presetId} onChange={(e) => onDoc(d => applyPreset(d, e.target.value))} title="Layout preset" className="bg-black/30 border border-white/10 rounded-md px-2 py-1 text-[11px] text-neutral-200">

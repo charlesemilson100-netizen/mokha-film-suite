@@ -42,7 +42,7 @@ export function BlockMenu({ x, y, block, targets, templates, canReadReply, onAct
     const text = String(block.text || '').trim();
     const words = text ? text.split(/\s+/).length : 0;
     const left = Math.max(8, Math.min(x, window.innerWidth - MENU_WIDTH - 8));
-    const top = Math.max(8, Math.min(y, window.innerHeight - 470));
+    const top = Math.max(8, Math.min(y, window.innerHeight - 540));
     const run = (action, payload) => () => { onClose(); onAction(action, payload); };
     const label = BLOCK_TYPES[block.type]?.label || block.type;
 
@@ -69,6 +69,8 @@ export function BlockMenu({ x, y, block, targets, templates, canReadReply, onAct
                 <Item key={tpl.id} icon="Wand2" label={tpl.label} disabled={!text} onClick={run('send', { templateId: tpl.id })} />
             ))}
             <Item icon="Clipboard" label="Paste only (don't send)" disabled={!text} onClick={run('send', { autoSend: false })} />
+            <Item icon="Globe" label="Open Studio Browser" onClick={run('open-browser', {})} />
+            <Item icon="Download" label="Replace with last AI reply" disabled={!canReadReply || block.readOnly || block.type === 'pageBreak'} onClick={run('replace-reply')} />
             <Item icon="Download" label="Insert last AI reply below" disabled={!canReadReply} onClick={run('insert-reply')} />
             <Divider />
             <Item icon={block.hidden ? 'Eye' : 'EyeOff'} label={block.hidden ? 'Show block' : 'Hide block'} onClick={run('toggle-hidden')} />

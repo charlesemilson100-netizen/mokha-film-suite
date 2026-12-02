@@ -7,7 +7,9 @@ export const BUS_EVENTS = Object.freeze({
     SEND_TO_BROWSER: 'browser:send',
     INSERT_INTO_EDITOR: 'editor:insert',
     DOCUMENT_CHANGED: 'document:changed',
-    ADD_EXPORT_NOTE: 'export:add-note'
+    ADD_EXPORT_NOTE: 'export:add-note',
+    // Prefer this while Export Studio is open: paste into the selected block when possible.
+    APPLY_EXPORT_BROWSER_TEXT: 'export:apply-browser-text'
 });
 
 export function createBus() {
