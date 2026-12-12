@@ -1,0 +1,9 @@
+{
+  // Mediaskop Telegram Serverless project config
+  // Deploy: npm run build && npx tgcloud push && npx tgcloud migrate
+  "static": {
+    "source": "dist",
+    "spa": true,
+    "immutable": ["/assets/*"]
+  }
+}
