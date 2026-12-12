@@ -1,0 +1,54 @@
+.tour-root {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(10px);
+}
+
+.tour-card {
+  width: min(420px, 100%);
+  padding: 22px;
+  text-align: center;
+}
+
+.tour-logo {
+  width: 100%;
+  max-width: 280px;
+  margin: 0 auto 12px;
+}
+
+.tour-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.tour-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.tour-dots span.on {
+  background: var(--accent-gold);
+  box-shadow: 0 0 10px rgba(245, 197, 24, 0.6);
+}
+
+.tour-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 18px;
+}
+
+.tour-hint {
+  margin-top: 12px;
+  font-size: 0.85rem;
+}

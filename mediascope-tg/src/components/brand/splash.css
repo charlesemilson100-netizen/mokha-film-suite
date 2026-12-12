@@ -1,0 +1,91 @@
+.splash-root {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: #000;
+  padding: 24px;
+}
+
+.splash-glow {
+  position: absolute;
+  width: 280px;
+  height: 280px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 45, 149, 0.35), transparent 70%);
+  filter: blur(20px);
+  animation: pulseGlow 2.2s ease-in-out infinite;
+}
+
+.splash-logo {
+  width: min(420px, 92vw);
+  position: relative;
+  z-index: 1;
+  animation: pulseGlow 2.4s ease-in-out infinite;
+}
+
+.splash-wordmark {
+  text-align: center;
+  position: relative;
+  z-index: 1;
+}
+
+.splash-outline {
+  font-size: clamp(1.4rem, 5vw, 2rem);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: transparent;
+  -webkit-text-stroke: 1.5px #fff;
+}
+
+.splash-gold {
+  font-size: clamp(1.6rem, 6vw, 2.4rem);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--accent-gold);
+  margin-top: 2px;
+}
+
+.splash-tag {
+  margin-top: 6px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 0.9rem;
+}
+
+.splash-bar {
+  width: min(220px, 60vw);
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+  margin-top: 8px;
+}
+
+.splash-bar-fill {
+  height: 100%;
+  width: 40%;
+  border-radius: inherit;
+  background: var(--brand-gradient);
+  background-size: 200% 100%;
+  animation: iridescentSweep 1.2s linear infinite;
+}
+
+.brand-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 16px;
+  color: var(--text-muted);
+}
+
+.brand-loader-cam {
+  width: 72px;
+  animation: pulseGlow 1.8s ease-in-out infinite;
+}
