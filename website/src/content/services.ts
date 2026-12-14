@@ -1,0 +1,265 @@
+import type { Service } from "@/lib/types";
+
+export const services: Service[] = [
+  {
+    id: "filmmaking",
+    slug: "filmmaking",
+    title: "Filmmaking",
+    summary:
+      "Narrative shorts, branded films, and directed stories with a cinematic eye — from concept to final cut.",
+    items: [
+      "Short films & narrative pieces",
+      "Brand / studio films",
+      "Direction & shot design",
+      "Script development support",
+      "On-set directing",
+      "Festival / online delivery cuts",
+    ],
+    packages: [
+      {
+        id: "film-short",
+        name: "Signature Short",
+        outcome: "A directed short film ready for online / festival release.",
+        deliverables: ["1 master cut (16:9)", "1 vertical teaser", "Color grade", "Basic titles"],
+        timeline: "3–6 weeks",
+        priceFrom: "From $1,800",
+        priceNote: "Indicative · final quote after brief",
+      },
+      {
+        id: "film-brand",
+        name: "Brand Film",
+        outcome: "A cinematic brand story for website, ads, and events.",
+        deliverables: ["60–90s hero film", "2 cutdowns", "Vertical versions", "Still frames"],
+        timeline: "2–4 weeks",
+        priceFrom: "From $2,400",
+        priceNote: "Indicative · final quote after brief",
+      },
+    ],
+  },
+  {
+    id: "commercial",
+    slug: "commercial",
+    title: "Commercial Production",
+    summary:
+      "Ads and campaign films that sell product and feeling — clear messaging, strong picture, controlled pace.",
+    items: [
+      "TV / digital commercials",
+      "Product films",
+      "Campaign spots",
+      "Casting & location guidance",
+      "Multi-format deliverables",
+      "Brand-safe color and grade",
+    ],
+    packages: [
+      {
+        id: "ad-spot",
+        name: "Campaign Spot",
+        outcome: "A polished commercial spot with multi-platform cutdowns.",
+        deliverables: ["30–60s master", "15s cutdown", "9:16 version", "End-card still"],
+        timeline: "2–3 weeks",
+        priceFrom: "From $2,200",
+        priceNote: "Indicative · final quote after brief",
+      },
+    ],
+  },
+  {
+    id: "real-estate",
+    slug: "real-estate",
+    title: "Real Estate Film",
+    summary:
+      "Property and destination films that lead with atmosphere — architecture, light, and place before inventory.",
+    items: [
+      "Luxury property films",
+      "Development / destination pieces",
+      "Aerial & ground language",
+      "Twilight & lifestyle sequences",
+      "Vertical cuts for social",
+      "Still + motion packages",
+    ],
+    packages: [
+      {
+        id: "re-60",
+        name: "Property Showcase",
+        outcome: "Cinematic 60s property film + vertical cuts for social ads.",
+        deliverables: ["60s hero film", "2 vertical cuts", "3 key stills", "Music bed sync"],
+        timeline: "7–14 days",
+        priceFrom: "From $900",
+        priceNote: "Indicative · final quote after brief",
+      },
+      {
+        id: "re-dev",
+        name: "Development Story",
+        outcome: "Destination / development film for sales and investor decks.",
+        deliverables: ["90s film", "30s teaser", "Vertical set", "Thumbnail pack"],
+        timeline: "2–4 weeks",
+        priceFrom: "From $1,600",
+        priceNote: "Indicative · final quote after brief",
+      },
+    ],
+  },
+  {
+    id: "post-production",
+    slug: "post-production",
+    title: "Post-Production",
+    summary:
+      "Editing, color, sound, and finishing so the cut feels intentional — not just assembled.",
+    items: [
+      "Picture editorial",
+      "Color grading",
+      "Sound design & mix guidance",
+      "Titles & simple motion",
+      "Versioning (16:9, 9:16, cutdowns)",
+      "Delivery masters",
+    ],
+    packages: [
+      {
+        id: "post-finish",
+        name: "Finish Package",
+        outcome: "Your footage turned into a delivery-ready cinematic cut.",
+        deliverables: ["Full edit", "Color grade", "Titles", "16:9 + 9:16 exports"],
+        timeline: "5–10 days",
+        priceFrom: "From $650",
+        priceNote: "Indicative · final quote after brief",
+      },
+    ],
+  },
+  {
+    id: "ai-video",
+    slug: "ai-video",
+    title: "AI Video Production",
+    summary:
+      "Directed AI filmmaking: character continuity, world rules, and cuts that still feel authored.",
+    items: [
+      "AI short films",
+      "Hybrid AI + live-action pipelines",
+      "Character & world reference systems",
+      "Prompt direction & shot lists",
+      "AI commercial tests",
+      "Tooling with MOKHA FILM workflows",
+    ],
+    packages: [
+      {
+        id: "ai-transform",
+        name: "Talking-Head → Cinematic Ad",
+        outcome: "Transform a simple recording into a styled cinematic advertisement.",
+        deliverables: ["Hero cut", "Vertical cut", "Before/after stills", "Hook variants"],
+        timeline: "5–12 days",
+        priceFrom: "From $750",
+        priceNote: "Indicative · final quote after brief",
+      },
+      {
+        id: "ai-spot",
+        name: "AI Commercial Concept",
+        outcome: "An AI-forward commercial concept with directed look and delivery cuts.",
+        deliverables: ["Concept frames", "Final spot", "2 formats", "Prompt/process notes"],
+        timeline: "1–3 weeks",
+        priceFrom: "From $1,200",
+        priceNote: "Indicative · final quote after brief",
+      },
+    ],
+  },
+  {
+    id: "photography",
+    slug: "photography",
+    title: "Photography",
+    summary:
+      "Directed stills for people and brands — portraits, campaigns, and cinematic personal imagery.",
+    items: [
+      "Personal brand portraits",
+      "Campaign stills",
+      "Studio sessions",
+      "On-location portraits",
+      "Retouching direction",
+      "Lookbooks & grids",
+    ],
+    packages: [
+      {
+        id: "photo-brand",
+        name: "Personal Brand Session",
+        outcome: "A directed portrait set ready for LinkedIn, press, and campaigns.",
+        deliverables: ["20 retouched selects", "Color + B&W set", "Web + social crops"],
+        timeline: "5–7 days after shoot",
+        priceFrom: "From $450",
+        priceNote: "Indicative · final quote after brief",
+      },
+    ],
+  },
+  {
+    id: "social-media",
+    slug: "social-media",
+    title: "Social Media Content",
+    summary:
+      "Short-form films and vertical cuts designed for attention without cheapening the brand.",
+    items: [
+      "Reels / Shorts / TikTok cuts",
+      "Hook-first edit patterns",
+      "Series formats",
+      "Cover frames & captions guidance",
+      "Platform-safe versions",
+      "Content calendars for film drops",
+    ],
+    packages: [
+      {
+        id: "social-month",
+        name: "Monthly Vertical Pack",
+        outcome: "A month of vertical films that stay on-brand and watchable.",
+        deliverables: ["8–12 vertical edits", "Cover frames", "Caption drafts", "Hook variants"],
+        timeline: "Ongoing / monthly",
+        priceFrom: "From $900 / month",
+        priceNote: "Indicative · final quote after brief",
+      },
+    ],
+  },
+  {
+    id: "marketing-strategy",
+    slug: "marketing-strategy",
+    title: "Marketing Strategy",
+    summary:
+      "Creative strategy for how film and image should work in a funnel — not empty marketing theater.",
+    items: [
+      "Creative positioning",
+      "Campaign narrative arcs",
+      "Audience & offer clarity",
+      "Asset mapping (hero → cutdowns)",
+      "Launch sequencing",
+      "Measurement hooks (when analytics IDs exist)",
+    ],
+    packages: [
+      {
+        id: "strategy-sprint",
+        name: "Creative Sprint",
+        outcome: "A clear film/content plan tied to audience and offer.",
+        deliverables: ["Positioning note", "Story arc", "Asset map", "Shoot priority list"],
+        timeline: "5–10 days",
+        priceFrom: "From $600",
+        priceNote: "Indicative · final quote after brief",
+      },
+    ],
+  },
+  {
+    id: "education-consulting",
+    slug: "education-consulting",
+    title: "Education & Consulting",
+    summary:
+      "Teaching and consulting on filmmaking, AI production, and building a directed visual practice.",
+    items: [
+      "Filmmaking workshops",
+      "AI video coaching",
+      "1:1 directing consults",
+      "Prompt & pipeline reviews",
+      "School / studio sessions",
+      "Portfolio critique",
+    ],
+    packages: [
+      {
+        id: "consult-1on1",
+        name: "1:1 Directing Consult",
+        outcome: "Focused coaching on your next film, AI pipeline, or brand content system.",
+        deliverables: ["60–90 min session", "Written action notes", "Tool / workflow tips"],
+        timeline: "Booked within 1 week",
+        priceFrom: "From $120 / session",
+        priceNote: "Indicative · final quote after brief",
+      },
+    ],
+  },
+];
