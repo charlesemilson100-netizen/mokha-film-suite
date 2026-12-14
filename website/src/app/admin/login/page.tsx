@@ -39,7 +39,8 @@ export default function AdminLoginPage() {
         <p className="text-[10px] tracking-[0.3em] uppercase text-[#1e90ff]">Mr RE Admin</p>
         <h1 className="font-display text-3xl uppercase tracking-wide mt-2">Sign in</h1>
         <p className="text-sm text-[#969696] mt-2">
-          Default local credentials are in README. Change via env vars before production.
+          After first login, open <span className="text-[#1e90ff]">Security</span> to change
+          username and password. Default starter login is documented in README / env.
         </p>
         <label className="block mt-6 text-sm">
           <span className="text-[#969696]">Username</span>

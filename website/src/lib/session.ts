@@ -3,6 +3,9 @@ import { cookies } from "next/headers";
 
 export type AdminSession = {
   isAdmin?: boolean;
+  username?: string;
+  credentialVersion?: number;
+  loggedInAt?: string;
 };
 
 export const sessionOptions: SessionOptions = {
@@ -19,10 +22,4 @@ export const sessionOptions: SessionOptions = {
 
 export async function getAdminSession() {
   return getIronSession<AdminSession>(await cookies(), sessionOptions);
-}
-
-export function verifyAdminCredentials(username: string, password: string) {
-  const expectedUser = process.env.ADMIN_USERNAME || "charles";
-  const expectedPass = process.env.ADMIN_PASSWORD || "mokhafilm";
-  return username === expectedUser && password === expectedPass;
 }

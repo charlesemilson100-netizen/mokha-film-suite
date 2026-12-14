@@ -67,6 +67,9 @@ export default async function AdminDashboardPage() {
             <Link href="/admin/projects" className="btn-admin">
               MANAGE PROJECTS
             </Link>
+            <Link href="/admin/security" className="btn-admin">
+              SECURITY / PASSWORD
+            </Link>
             <Link href="/admin/inquiries" className="btn-admin-danger">
               VIEW INQUIRIES
             </Link>
