@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { getSiteSettings } from "@/lib/content";
-import { upsertProjects } from "@/lib/projects-store";
+import { refreshYoutubeMedia, upsertProjects } from "@/lib/projects-store";
 import {
   extractChannelId,
   extractPlaylistId,
   fetchChannelVideos,
   fetchPlaylistVideos,
+  fetchYoutubeStatistics,
   projectFromVideoUrl,
   youtubeThumb,
 } from "@/lib/youtube";
@@ -43,8 +44,10 @@ export async function GET(request: Request) {
         ? await fetchPlaylistVideos(playlistId)
         : await fetchChannelVideos(channelId!);
 
+    const slice = videos.slice(0, 12);
+    const stats = await fetchYoutubeStatistics(slice.map((v) => v.id));
     const built = [];
-    for (const [index, video] of videos.slice(0, 12).entries()) {
+    for (const [index, video] of slice.entries()) {
       const result = await projectFromVideoUrl(`https://www.youtube.com/watch?v=${video.id}`, {
         category: "films",
         featured: false,
@@ -57,6 +60,11 @@ export async function GET(request: Request) {
         result.project.description = video.title;
         result.project.youtubeThumb = youtubeThumb(video.id);
         result.project.coverImage = result.project.youtubeThumb;
+        const st = stats[video.id];
+        if (st) {
+          result.project.youtubeViewCount = st.viewCount;
+          if (st.vertical) result.project.aspect = "vertical";
+        }
         if (video.published) {
           result.project.year = new Date(video.published).getFullYear();
         }
@@ -65,6 +73,7 @@ export async function GET(request: Request) {
     }
 
     const result = await upsertProjects(built);
+    await refreshYoutubeMedia();
     return NextResponse.json({
       ok: true,
       fetched: videos.length,

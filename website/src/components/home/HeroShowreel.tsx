@@ -11,14 +11,11 @@ type Props = {
   poster: string;
   studioName: string;
   personName: string;
-  headlineSupporting: string;
-  description: string;
   locale: string;
   labels: {
     watchWithSound: string;
     exploreWork: string;
     startProject: string;
-    basedIn: string;
   };
 };
 
@@ -28,8 +25,6 @@ export function HeroShowreel({
   poster,
   studioName,
   personName,
-  headlineSupporting,
-  description,
   locale,
   labels,
 }: Props) {
@@ -42,7 +37,7 @@ export function HeroShowreel({
     : `https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&mute=1&controls=0&rel=0&modestbranding=1&playsinline=1&loop=1&playlist=${youtubeId}`;
 
   return (
-    <section className="relative min-h-[92vh] flex items-end overflow-hidden">
+    <section className="relative min-h-[88vh] sm:min-h-[92vh] flex items-end overflow-hidden">
       <div className="absolute inset-0">
         {direct ? (
           <video
@@ -66,42 +61,39 @@ export function HeroShowreel({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={poster} alt="" className="absolute inset-0 h-full w-full object-cover" />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0e14] via-[#0a0e14]/75 to-black/15" />
-        <MouseField />
+        {/* Light veil — let the hero image/video stay dominant on phones */}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0e14] via-[#0a0e14]/35 to-transparent md:via-[#0a0e14]/55" />
+        <div className="hidden md:block absolute inset-0">
+          <MouseField />
+        </div>
       </div>
 
-      <div className="relative z-10 mx-auto max-w-7xl px-4 md:px-6 pb-24 md:pb-20 pt-28 md:pt-32 w-full reveal">
-        <p className="text-champagne text-xs sm:text-sm font-medium tracking-[0.08em] mb-3 md:mb-4">
+      <div className="relative z-10 mx-auto max-w-7xl px-4 md:px-6 pb-10 sm:pb-14 md:pb-20 pt-24 w-full">
+        <p className="text-champagne text-[11px] sm:text-sm font-medium tracking-[0.1em] mb-2">
           {studioName}
         </p>
-        <h1 className="font-display text-[2.6rem] leading-[0.95] sm:text-5xl md:text-7xl lg:text-[5.5rem] font-semibold tracking-[-0.04em] max-w-4xl">
+        <h1 className="font-display text-[2.35rem] leading-[0.95] sm:text-5xl md:text-7xl lg:text-[5.5rem] font-semibold tracking-[-0.04em] max-w-4xl drop-shadow-[0_2px_24px_rgba(0,0,0,0.55)]">
           {personName}
         </h1>
-        <p className="text-lg sm:text-xl md:text-2xl text-warm-white/90 mt-4 md:mt-5 whitespace-pre-line max-w-xl font-medium tracking-[-0.02em]">
-          {headlineSupporting}
-        </p>
-        <p className="prose-mr mt-4 md:mt-6 max-w-2xl text-sm sm:text-base md:text-lg line-clamp-4 md:line-clamp-none">
-          {description}
-        </p>
-        <div className="mt-6 md:mt-8 flex flex-wrap gap-2.5 md:gap-3">
+
+        <div className="mt-5 sm:mt-7 flex flex-wrap items-center gap-2">
           {(direct || youtubeId) && (
             <button
               type="button"
               onClick={() => setSoundOn(true)}
-              className="btn-primary"
+              className="btn-sm btn-primary"
               disabled={soundOn}
             >
-              {soundOn ? "Playing with sound" : labels.watchWithSound}
+              {soundOn ? "Sound on" : labels.watchWithSound}
             </button>
           )}
-          <Link href={`${prefix}/portfolio`} className="btn-ghost">
+          <Link href={`${prefix}/portfolio`} className="btn-sm btn-ghost">
             {labels.exploreWork}
           </Link>
-          <Link href={`${prefix}/contact`} className="btn-ghost">
+          <Link href={`${prefix}/contact`} className="btn-sm btn-ghost">
             {labels.startProject}
           </Link>
         </div>
-        <p className="mt-6 md:mt-8 text-xs sm:text-sm text-soft-gray">{labels.basedIn}</p>
       </div>
     </section>
   );

@@ -143,6 +143,54 @@ export async function restoreProject(id: string): Promise<ProjectsStore> {
   });
 }
 
+/** Force every YouTube project to use original i.ytimg.com art (+ optional view counts). */
+export async function refreshYoutubeMedia(): Promise<{
+  updated: number;
+  withViews: number;
+  backend: string;
+}> {
+  const { fetchYoutubeStatistics, youtubeThumb } = await import("@/lib/youtube");
+  const store = await readProjectsStore();
+  const merged = mergeProjects(store);
+  const ytIds = merged.map((p) => p.youtubeId).filter(Boolean) as string[];
+  const stats = await fetchYoutubeStatistics(ytIds);
+
+  let updated = 0;
+  let withViews = 0;
+  const nextCustom = [...store.custom];
+
+  for (const project of merged) {
+    if (!project.youtubeId) continue;
+    const thumb = youtubeThumb(project.youtubeId);
+    const st = stats[project.youtubeId];
+    const patch: Partial<Project> = {
+      youtubeThumb: thumb,
+      coverImage: project.customThumb || thumb,
+    };
+    if (st) {
+      patch.youtubeViewCount = st.viewCount;
+      if (st.vertical) patch.aspect = "vertical";
+      withViews += 1;
+    }
+
+    const entry: Project = {
+      ...project,
+      ...patch,
+      id: project.id.startsWith("custom-") ? project.id : `custom-${project.slug}`,
+    };
+    const idx = nextCustom.findIndex((p) => p.id === project.id || p.slug === project.slug);
+    if (idx >= 0) {
+      nextCustom[idx] = { ...nextCustom[idx], ...entry, id: nextCustom[idx].id };
+    } else {
+      nextCustom.push(entry);
+    }
+    updated += 1;
+  }
+
+  await writeProjectsStore({ ...store, custom: nextCustom });
+  return { updated, withViews, backend: durableBackend() };
+}
+
 export async function patchProject(
   id: string,
   patch: Partial<Project>,

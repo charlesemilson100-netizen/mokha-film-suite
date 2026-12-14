@@ -32,6 +32,8 @@ export type Project = {
   youtubeThumb?: string;
   /** Admin-uploaded or pasted custom thumbnail (horizontal 16:9 preferred). */
   customThumb?: string;
+  /** Cached YouTube view count when Data API key is configured. */
+  youtubeViewCount?: number;
   youtubeId?: string;
   vimeoId?: string;
   /**
@@ -117,7 +119,16 @@ export type VideoComment = {
 export type EngagementStore = {
   likes: Record<string, number>;
   likedBy: Record<string, string[]>;
+  /** Unique site visitors who opened the project page. */
+  views: Record<string, number>;
+  viewedBy: Record<string, string[]>;
   comments: VideoComment[];
+};
+
+export type EngagementSummary = {
+  likes: number;
+  comments: number;
+  views: number;
 };
 
 export type SiteSettings = {

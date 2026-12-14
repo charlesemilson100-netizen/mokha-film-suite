@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HeroShowreel } from "@/components/home/HeroShowreel";
+import { ScrollReveal } from "@/components/home/ScrollReveal";
 import { VideoCard } from "@/components/portfolio/VideoCard";
 import { BeforeAfterSlider } from "@/components/ui/BeforeAfterSlider";
 import {
@@ -9,6 +10,7 @@ import {
   getTestimonials,
 } from "@/lib/content";
 import { getFeaturedProjectsAsync, getSiteSettingsAsync } from "@/lib/content-server";
+import { getEngagementSummaries } from "@/lib/engagement";
 import { isLocale, t } from "@/lib/i18n";
 
 export default async function HomePage({
@@ -21,6 +23,7 @@ export default async function HomePage({
   const locale = raw;
   const site = await getSiteSettingsAsync();
   const featured = await getFeaturedProjectsAsync();
+  const stats = await getEngagementSummaries(featured.map((p) => p.id));
   const services = getServices().slice(0, 6);
   const pairs = getBeforeAfter().slice(0, 1);
   const testimonials = getTestimonials().filter((x) => x.published);
@@ -28,26 +31,39 @@ export default async function HomePage({
   const prefix = `/${locale}`;
 
   return (
-    <div className="pb-24 md:pb-0">
+    <div>
       <HeroShowreel
         youtubeId={site.showreelYoutubeId}
         videoUrl={site.showreelVideoUrl}
         poster={site.heroPoster}
         studioName={site.studioName}
         personName={site.personName}
-        headlineSupporting={site.headlineSupporting}
-        description={site.description}
         locale={locale}
         labels={{
           watchWithSound: t(locale, "watch_with_sound"),
           exploreWork: t(locale, "explore_work"),
           startProject: t(locale, "start_project"),
-          basedIn: t(locale, "based_in"),
         }}
       />
 
+      <section className="mx-auto max-w-7xl px-4 md:px-6 py-12 md:py-16">
+        <ScrollReveal>
+          <p className="text-lg sm:text-xl md:text-2xl text-warm-white/90 whitespace-pre-line max-w-2xl font-medium tracking-[-0.02em]">
+            {site.headlineSupporting}
+          </p>
+        </ScrollReveal>
+        <ScrollReveal delayMs={80}>
+          <p className="prose-mr mt-4 md:mt-5 max-w-2xl text-sm sm:text-base md:text-lg">
+            {site.description}
+          </p>
+        </ScrollReveal>
+        <ScrollReveal delayMs={140}>
+          <p className="mt-5 text-xs sm:text-sm text-soft-gray">{t(locale, "based_in")}</p>
+        </ScrollReveal>
+      </section>
+
       {v.selectedWork && (
-        <section className="py-12 md:py-20">
+        <section className="py-8 md:py-16">
           <div className="section-rail">
             <div className="mx-auto max-w-7xl px-4 md:px-6 py-3 flex items-center justify-between gap-3">
               <span className="text-sm font-medium text-soft-gray">
@@ -55,36 +71,38 @@ export default async function HomePage({
               </span>
               <Link
                 href={`${prefix}/portfolio`}
-                className="text-xs text-champagne font-medium md:hidden"
+                className="text-xs text-champagne font-medium"
               >
                 See all →
               </Link>
             </div>
           </div>
-          {/* YouTube-style 2-col browse on phones */}
-          <div className="mx-auto max-w-7xl px-3 sm:px-4 md:px-6 mt-5 md:mt-10 grid grid-cols-2 gap-2.5 sm:gap-4 md:gap-6 md:grid-cols-2 pb-4">
-            {featured.map((project) => (
-              <VideoCard
-                key={project.id}
-                project={project}
-                href={`${prefix}/portfolio/${project.slug}?from=${project.category}`}
-                compact
-                watchLabel={t(locale, "watch")}
-              />
-            ))}
+          <div className="mx-auto max-w-7xl px-3 sm:px-4 md:px-6 mt-5 md:mt-10">
+            <div className="video-masonry">
+              {featured.map((project) => (
+                <VideoCard
+                  key={project.id}
+                  project={project}
+                  href={`${prefix}/portfolio/${project.slug}?from=${project.category}`}
+                  compact
+                  watchLabel={t(locale, "watch")}
+                  stats={stats[project.id]}
+                />
+              ))}
+            </div>
           </div>
         </section>
       )}
 
       {v.introduction && (
         <section className="mx-auto max-w-7xl px-4 md:px-6 py-20 grid md:grid-cols-12 gap-10">
-          <div className="md:col-span-4">
+          <ScrollReveal className="md:col-span-4">
             <p className="text-sm font-medium text-soft-gray">Introduction</p>
             <h2 className="font-display text-4xl md:text-5xl font-semibold mt-3 tracking-tight">
               {site.personName}
             </h2>
-          </div>
-          <div className="md:col-span-8 prose-mr space-y-4 text-lg">
+          </ScrollReveal>
+          <ScrollReveal className="md:col-span-8 prose-mr space-y-4 text-lg" delayMs={60}>
             <p>
               I&apos;m Charles Emilson, a Haitian filmmaker and creative director based in
               Russia.
@@ -100,10 +118,10 @@ export default async function HomePage({
               campaigns, I help individuals and businesses turn ideas into powerful visual
               stories.
             </p>
-            <Link href={`${prefix}/about`} className="inline-flex btn-ghost mt-4">
+            <Link href={`${prefix}/about`} className="inline-flex btn-sm btn-ghost mt-4">
               {t(locale, "details")}
             </Link>
-          </div>
+          </ScrollReveal>
         </section>
       )}
 
@@ -157,7 +175,7 @@ export default async function HomePage({
               />
             </div>
           )}
-          <Link href={`${prefix}/ai-studio`} className="inline-flex btn-primary mt-8">
+          <Link href={`${prefix}/ai-studio`} className="inline-flex btn-sm btn-primary mt-8">
             {t(locale, "explore_work")}
           </Link>
         </section>
@@ -213,9 +231,14 @@ export default async function HomePage({
             <br />
             {t(locale, "final_cta_sub")}
           </h2>
-          <Link href={`${prefix}/contact`} className="inline-flex btn-primary mt-8">
-            {t(locale, "start_project")}
-          </Link>
+          <div className="mt-8 flex flex-wrap justify-center gap-2">
+            <Link href={`${prefix}/contact`} className="inline-flex btn-sm btn-primary">
+              {t(locale, "start_project")}
+            </Link>
+            <Link href={`${prefix}/portfolio`} className="inline-flex btn-sm btn-ghost">
+              {t(locale, "explore_work")}
+            </Link>
+          </div>
         </section>
       )}
     </div>

@@ -171,6 +171,53 @@ body {
   transform: translateY(-1px);
 }
 
+.btn-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  border-radius: 9px;
+}
+
+.btn-sm.btn-primary,
+.btn-sm.btn-ghost {
+  padding: 0.45rem 0.85rem;
+  font-size: 0.8rem;
+}
+
+.scroll-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scroll-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.video-masonry {
+  column-count: 2;
+  column-gap: 0.65rem;
+}
+
+@media (min-width: 640px) {
+  .video-masonry {
+    column-gap: 1rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .video-masonry {
+    column-count: 3;
+    column-gap: 1.25rem;
+  }
+}
+
 .btn-admin {
   background: linear-gradient(180deg, #7ad0ff, var(--admin-blue));
   color: #061018;

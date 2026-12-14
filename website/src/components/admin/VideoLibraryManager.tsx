@@ -301,8 +301,25 @@ export function VideoLibraryManager() {
         >
           <p className="text-sm text-soft-gray">
             Automatically pull recent uploads from a public YouTube playlist or channel (RSS — no
-            API key). Prefer a uploads playlist for best results.
+            API key). Prefer an uploads playlist for best results. Official YouTube view counts sync
+            when <code className="text-champagne">YOUTUBE_API_KEY</code> is set on Vercel.
           </p>
+          <button
+            type="button"
+            className="btn-admin"
+            disabled={busy}
+            onClick={() =>
+              run(() =>
+                fetch("/api/admin/projects/sync", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ refreshThumbs: true }),
+                }),
+              )
+            }
+          >
+            {busy ? "Working…" : "Refresh YouTube thumbnails (+ views if API key)"}
+          </button>
           <label className="block text-sm">
             <span className="text-soft-gray">Playlist URL or ID</span>
             <input

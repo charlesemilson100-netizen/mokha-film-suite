@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
-import { StickyContactBar } from "@/components/layout/StickyContactBar";
 import { ThemeStyle } from "@/components/theme/ThemeStyle";
 import { getSiteSettingsAsync } from "@/lib/content-server";
 import { isLocale } from "@/lib/i18n";
@@ -37,7 +36,6 @@ export default async function LocaleLayout({
       <SiteHeader locale={raw} logoUrl={site.logoUrl} siteName={site.siteName} />
       <main className="min-h-screen pt-[4.25rem]">{children}</main>
       <SiteFooter locale={raw} />
-      <StickyContactBar locale={raw} />
     </>
   );
 }

@@ -37,7 +37,7 @@ export default async function ProjectPage({
     : `/${raw}/contact`;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 md:px-6 py-16 pb-28 md:pb-16">
+    <div className="mx-auto max-w-7xl px-4 md:px-6 py-16">
       {fromFilter && fromFilter !== "all" ? (
         <Link
           href={`/${raw}/portfolio?cat=${encodeURIComponent(fromFilter)}`}
@@ -77,7 +77,10 @@ export default async function ProjectPage({
         <p className="text-xs text-soft-gray mt-2">{t(raw, "placeholder_note")}</p>
       </div>
 
-      <ProjectEngagement projectId={project.id} />
+      <ProjectEngagement
+        projectId={project.id}
+        youtubeViewCount={project.youtubeViewCount}
+      />
 
       <div className="mt-12 grid md:grid-cols-12 gap-10">
         <div className="md:col-span-7 space-y-8 prose-mr">
@@ -161,7 +164,7 @@ export default async function ProjectPage({
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
-                    src={item.coverImage}
+                    src={displayThumb(item)}
                     alt=""
                     className="h-full w-full object-cover object-center"
                   />

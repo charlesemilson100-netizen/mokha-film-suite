@@ -19,8 +19,58 @@ export function extractVimeoId(input: string): string | null {
   return match?.[1] || null;
 }
 
-export function youtubeThumb(id: string) {
-  return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+/** Prefer max-res YouTube art; hqdefault is the reliable fallback browsers always have. */
+export function youtubeThumb(id: string, quality: "max" | "hq" = "max") {
+  if (quality === "hq") return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+  return `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
+}
+
+export function isYoutubeShortsUrl(input: string) {
+  return /youtube\.com\/shorts\//i.test(input);
+}
+
+/** When YOUTUBE_API_KEY is set, pull official view counts (+ short detection via duration). */
+export async function fetchYoutubeStatistics(
+  videoIds: string[],
+): Promise<Record<string, { viewCount: number; vertical: boolean }>> {
+  const key = process.env.YOUTUBE_API_KEY;
+  const out: Record<string, { viewCount: number; vertical: boolean }> = {};
+  if (!key || videoIds.length === 0) return out;
+
+  const unique = [...new Set(videoIds.filter(Boolean))].slice(0, 50);
+  try {
+    const url = new URL("https://www.googleapis.com/youtube/v3/videos");
+    url.searchParams.set("part", "statistics,contentDetails");
+    url.searchParams.set("id", unique.join(","));
+    url.searchParams.set("key", key);
+    const res = await fetch(url.toString(), { next: { revalidate: 0 } });
+    if (!res.ok) return out;
+    const data = (await res.json()) as {
+      items?: {
+        id: string;
+        statistics?: { viewCount?: string };
+        contentDetails?: { duration?: string };
+      }[];
+    };
+    for (const item of data.items || []) {
+      const views = Number(item.statistics?.viewCount || 0);
+      const duration = item.contentDetails?.duration || "";
+      const seconds = parseIso8601Duration(duration);
+      out[item.id] = {
+        viewCount: Number.isFinite(views) ? views : 0,
+        vertical: seconds > 0 && seconds <= 60,
+      };
+    }
+  } catch {
+    /* optional enrichment */
+  }
+  return out;
+}
+
+function parseIso8601Duration(iso: string): number {
+  const m = iso.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+  if (!m) return 0;
+  return Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0);
 }
 
 export function slugifyTitle(title: string) {
@@ -76,20 +126,28 @@ export async function projectFromVideoUrl(
   }
 
   let title = youtubeId ? `YouTube ${youtubeId}` : `Vimeo ${vimeoId}`;
+  const ytArt = youtubeId ? youtubeThumb(youtubeId) : "";
   let coverImage = youtubeId
-    ? youtubeThumb(youtubeId)
+    ? ytArt
     : "https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=1200&q=80";
+  let youtubeThumbUrl = youtubeId ? ytArt : undefined;
 
   if (youtubeId) {
     const meta = await fetchYoutubeMeta(youtubeId);
     if (meta) {
       title = meta.title;
-      coverImage = meta.thumbnail || coverImage;
+      // Keep canonical i.ytimg.com art as source of truth for portfolio grids
+      youtubeThumbUrl = ytArt;
+      coverImage = ytArt;
     }
   }
 
   const slugBase = slugifyTitle(title);
   const id = `custom-${youtubeId || vimeoId}-${Date.now().toString(36)}`;
+  const aspect =
+    youtubeId && isYoutubeShortsUrl(line)
+      ? ("vertical" as const)
+      : ("horizontal" as const);
 
   const project: Project = {
     id,
@@ -102,10 +160,10 @@ export async function projectFromVideoUrl(
     featured: Boolean(opts.featured),
     sortOrder: opts.sortOrder ?? 100,
     coverImage,
-    youtubeThumb: youtubeId ? youtubeThumb(youtubeId) : undefined,
+    youtubeThumb: youtubeThumbUrl,
     youtubeId: youtubeId || undefined,
     vimeoId: vimeoId || undefined,
-    aspect: "horizontal",
+    aspect,
     synopsis: title,
     description: title,
     tools: [],

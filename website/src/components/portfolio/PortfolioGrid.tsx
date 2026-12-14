@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { VideoCard } from "@/components/portfolio/VideoCard";
 import { portfolioCategories } from "@/lib/content";
-import type { Locale, Project, ProjectCategory } from "@/lib/types";
+import type { EngagementSummary, Locale, Project, ProjectCategory } from "@/lib/types";
 
 function isCategory(value: string | null): value is ProjectCategory | "all" {
   if (!value) return false;
@@ -15,10 +15,12 @@ export function PortfolioGrid({
   projects,
   locale,
   initialCategory = "all",
+  stats = {},
 }: {
   projects: Project[];
   locale: Locale;
   initialCategory?: ProjectCategory | "all";
+  stats?: Record<string, EngagementSummary>;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -64,13 +66,23 @@ export function PortfolioGrid({
   }, []);
 
   const visible = useMemo(() => {
-    if (filter === "all") return projects;
-    return projects.filter((p) => p.category === filter);
+    const list = filter === "all" ? projects : projects.filter((p) => p.category === filter);
+    // Alternate horizontal / vertical when many items share one aspect — keeps the feed lively
+    const horizontals = list.filter((p) => p.aspect !== "vertical");
+    const verticals = list.filter((p) => p.aspect === "vertical");
+    if (verticals.length === 0 || horizontals.length === 0) return list;
+    const mixed: Project[] = [];
+    let hi = 0;
+    let vi = 0;
+    while (hi < horizontals.length || vi < verticals.length) {
+      if (hi < horizontals.length) mixed.push(horizontals[hi++]);
+      if (vi < verticals.length) mixed.push(verticals[vi++]);
+    }
+    return mixed;
   }, [filter, projects]);
 
   return (
     <div>
-      {/* YouTube-style horizontal filter chips */}
       <div className="filter-rail -mx-4 px-4 md:mx-0 md:px-0 mb-5 md:mb-8">
         <div className="flex gap-2 overflow-x-auto pb-1 snap-x snap-mandatory no-scrollbar">
           {portfolioCategories.map((cat) => (
@@ -92,8 +104,8 @@ export function PortfolioGrid({
         </p>
       )}
 
-      {/* Mobile: 2 columns YouTube browse · tablet 2 · desktop 3 */}
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-3 lg:gap-5">
+      {/* Masonry-style columns: vertical + horizontal cards stack naturally */}
+      <div className="video-masonry">
         {visible.map((project) => (
           <VideoCard
             key={project.id}
@@ -101,6 +113,7 @@ export function PortfolioGrid({
             href={`/${locale}/portfolio/${project.slug}?from=${filter}`}
             compact
             watchLabel="Play"
+            stats={stats[project.id]}
           />
         ))}
       </div>

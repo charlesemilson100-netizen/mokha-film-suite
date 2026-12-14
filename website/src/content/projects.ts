@@ -15,8 +15,8 @@ export const projects: Project[] = [
     status: "published",
     featured: true,
     sortOrder: 1,
-    coverImage:
-      "https://images.unsplash.com/photo-1478720568477-152d9b164e26?auto=format&fit=crop&w=1600&q=80", // PLACEHOLDER — Unsplash cinematic still
+    coverImage: "https://i.ytimg.com/vi/f7GFt0RNqNY/maxresdefault.jpg",
+    youtubeThumb: "https://i.ytimg.com/vi/f7GFt0RNqNY/maxresdefault.jpg",
     youtubeId: "f7GFt0RNqNY",
     aspect: "horizontal",
     synopsis:
@@ -141,8 +141,8 @@ export const projects: Project[] = [
     status: "published",
     featured: true,
     sortOrder: 6,
-    coverImage:
-      "https://images.unsplash.com/photo-1509347528160-9a9e33742cdb?auto=format&fit=crop&w=1600&q=80", // PLACEHOLDER — Unsplash cinematic still
+    coverImage: "https://i.ytimg.com/vi/kWajGTwlW80/maxresdefault.jpg",
+    youtubeThumb: "https://i.ytimg.com/vi/kWajGTwlW80/maxresdefault.jpg",
     youtubeId: "kWajGTwlW80",
     aspect: "horizontal",
     synopsis:
@@ -167,8 +167,8 @@ export const projects: Project[] = [
     status: "published",
     featured: true,
     sortOrder: 7,
-    coverImage:
-      "https://images.unsplash.com/photo-1440404653325-ab127d49abc1?auto=format&fit=crop&w=1600&q=80", // PLACEHOLDER — Unsplash cinematic still
+    coverImage: "https://i.ytimg.com/vi/cXqIErOg50c/maxresdefault.jpg",
+    youtubeThumb: "https://i.ytimg.com/vi/cXqIErOg50c/maxresdefault.jpg",
     youtubeId: "cXqIErOg50c",
     aspect: "horizontal",
     synopsis:
@@ -193,8 +193,8 @@ export const projects: Project[] = [
     status: "published",
     featured: true,
     sortOrder: 8,
-    coverImage:
-      "https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=1600&q=80", // PLACEHOLDER — Unsplash cinematic still
+    coverImage: "https://i.ytimg.com/vi/OneOPz2Q4hc/maxresdefault.jpg",
+    youtubeThumb: "https://i.ytimg.com/vi/OneOPz2Q4hc/maxresdefault.jpg",
     youtubeId: "OneOPz2Q4hc",
     aspect: "horizontal",
     synopsis:

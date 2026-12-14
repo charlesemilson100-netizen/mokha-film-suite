@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSiteSettings } from "@/lib/content";
-import { upsertProjects } from "@/lib/projects-store";
+import { refreshYoutubeMedia, upsertProjects } from "@/lib/projects-store";
 import { getAdminSession } from "@/lib/session";
 import type { ProjectCategory } from "@/lib/types";
 import {
@@ -8,7 +8,9 @@ import {
   extractPlaylistId,
   fetchChannelVideos,
   fetchPlaylistVideos,
+  fetchYoutubeStatistics,
   projectFromVideoUrl,
+  youtubeThumb,
 } from "@/lib/youtube";
 
 export async function POST(request: Request) {
@@ -18,6 +20,11 @@ export async function POST(request: Request) {
   }
 
   const body = await request.json().catch(() => ({}));
+  if (body.refreshThumbs) {
+    const result = await refreshYoutubeMedia();
+    return NextResponse.json({ ok: true, ...result });
+  }
+
   const site = getSiteSettings();
   const category = (body.category || "films") as ProjectCategory;
   const limit = Math.min(Number(body.limit) || 15, 30);
@@ -46,6 +53,7 @@ export async function POST(request: Request) {
     }
 
     const slice = videos.slice(0, limit);
+    const stats = await fetchYoutubeStatistics(slice.map((v) => v.id));
     const built = [];
     for (const [index, video] of slice.entries()) {
       const result = await projectFromVideoUrl(`https://www.youtube.com/watch?v=${video.id}`, {
@@ -58,6 +66,13 @@ export async function POST(request: Request) {
         result.project.title = video.title || result.project.title;
         result.project.synopsis = video.title;
         result.project.description = video.title;
+        result.project.youtubeThumb = youtubeThumb(video.id);
+        result.project.coverImage = result.project.youtubeThumb;
+        const st = stats[video.id];
+        if (st) {
+          result.project.youtubeViewCount = st.viewCount;
+          if (st.vertical) result.project.aspect = "vertical";
+        }
         if (video.published) {
           result.project.year = new Date(video.published).getFullYear();
         }
@@ -66,11 +81,14 @@ export async function POST(request: Request) {
     }
 
     const result = await upsertProjects(built);
+    const thumbs = await refreshYoutubeMedia();
     return NextResponse.json({
       ok: true,
       fetched: videos.length,
       imported: result.added,
       skipped: result.skipped,
+      thumbsRefreshed: thumbs.updated,
+      youtubeViewsSynced: thumbs.withViews,
       source: playlistId ? `playlist:${playlistId}` : `channel:${channelId}`,
       backend: result.backend,
     });
