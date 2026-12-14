@@ -13,6 +13,8 @@ export type ProjectCategory =
 
 export type ProjectStatus = "published" | "personal" | "experimental" | "concept";
 
+export type ProjectSource = "seed" | "manual" | "bulk" | "youtube-sync";
+
 export type Project = {
   id: string;
   slug: string;
@@ -35,6 +37,7 @@ export type Project = {
   process?: string;
   tools: string[];
   relatedSlugs?: string[];
+  source?: ProjectSource;
 };
 
 export type ServicePackage = {
@@ -143,4 +146,6 @@ export type SiteSettings = {
   };
   showreelYoutubeId: string;
   heroPoster: string;
+  youtubeChannelId?: string;
+  youtubePlaylistId?: string;
 };

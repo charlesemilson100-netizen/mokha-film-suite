@@ -76,11 +76,7 @@ export function PortfolioGrid({
             key={cat.id}
             type="button"
             onClick={() => selectFilter(cat.id)}
-            className={`text-xs uppercase tracking-[0.14em] px-3 py-2 rounded border transition-colors ${
-              filter === cat.id
-                ? "border-admin-blue bg-admin-blue text-white"
-                : "border-border text-soft-gray hover:text-warm-white"
-            }`}
+            className={filter === cat.id ? "chip chip-active" : "chip"}
           >
             {cat.label}
           </button>
@@ -99,7 +95,7 @@ export function PortfolioGrid({
           <Link
             key={project.id}
             href={`/${locale}/portfolio/${project.slug}?from=${filter}`}
-            className="group admin-panel rounded-lg overflow-hidden"
+            className="group surface-card overflow-hidden"
           >
             <div
               className={
@@ -119,15 +115,15 @@ export function PortfolioGrid({
             </div>
             <div className="p-4 flex items-start justify-between gap-3">
               <div>
-                <p className="text-[10px] tracking-[0.18em] uppercase text-champagne">
+                <p className="text-xs font-medium text-champagne">
                   {project.status} · {project.year} · {project.aspect}
                 </p>
-                <h2 className="font-display text-lg uppercase tracking-wide mt-1">
+                <h2 className="font-display text-lg font-semibold tracking-tight mt-1">
                   {project.title}
                 </h2>
                 <p className="text-xs text-soft-gray mt-1 line-clamp-2">{project.synopsis}</p>
               </div>
-              <span className="btn-admin-danger shrink-0">DETAILS</span>
+              <span className="btn-ghost shrink-0 text-xs py-2 px-3">Details</span>
             </div>
           </Link>
         ))}

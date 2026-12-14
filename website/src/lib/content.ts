@@ -1,5 +1,5 @@
 import { beforeAfter } from "@/content/before-after";
-import { projects } from "@/content/projects";
+import { projects as seedProjects } from "@/content/projects";
 import settingsOverride from "@/content/settings.override.json";
 import { services } from "@/content/services";
 import { siteSettings } from "@/content/site";
@@ -60,12 +60,15 @@ export function getSiteSettings(): SiteSettings {
   ) as unknown as SiteSettings;
 }
 
+/** Seed projects only — safe for client bundles. Prefer getProjectsAsync on the server. */
 export function getProjects(): Project[] {
-  return [...projects].sort((a, b) => a.sortOrder - b.sortOrder);
+  return [...seedProjects]
+    .map((p) => ({ ...p, source: "seed" as const }))
+    .sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
 export function getProjectBySlug(slug: string): Project | undefined {
-  return projects.find((project) => project.slug === slug);
+  return getProjects().find((project) => project.slug === slug);
 }
 
 export function getFeaturedProjects(): Project[] {

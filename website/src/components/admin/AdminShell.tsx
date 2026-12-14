@@ -3,14 +3,14 @@ import { redirect } from "next/navigation";
 import { getAuthStatus } from "@/lib/admin-auth";
 import { getAdminSession } from "@/lib/session";
 
-const links = [
-  { href: "/admin", label: "DASHBOARD" },
-  { href: "/admin/projects", label: "PROJECTS" },
-  { href: "/admin/settings", label: "SITE SETTINGS" },
-  { href: "/admin/inquiries", label: "INQUIRIES" },
-  { href: "/admin/services", label: "SERVICES" },
-  { href: "/admin/security", label: "SECURITY" },
-  { href: "/studio", label: "SANITY STUDIO" },
+  const links = [
+  { href: "/admin", label: "Dashboard" },
+  { href: "/admin/projects", label: "Videos" },
+  { href: "/admin/settings", label: "Site settings" },
+  { href: "/admin/inquiries", label: "Inquiries" },
+  { href: "/admin/services", label: "Services" },
+  { href: "/admin/security", label: "Security" },
+  { href: "/studio", label: "Sanity Studio" },
 ];
 
 export async function AdminShell({ children }: { children: React.ReactNode }) {
@@ -35,8 +35,8 @@ export async function AdminShell({ children }: { children: React.ReactNode }) {
             RE
           </span>
           <div>
-            <p className="font-display uppercase tracking-wider text-sm">Mr RE</p>
-            <p className="text-[10px] text-[#969696] uppercase tracking-widest">Control Panel</p>
+            <p className="font-display font-semibold tracking-tight text-sm">Mr RE</p>
+            <p className="text-[10px] text-soft-gray tracking-wide">Control panel</p>
           </div>
         </div>
         <nav className="space-y-1 flex-1">
@@ -44,7 +44,7 @@ export async function AdminShell({ children }: { children: React.ReactNode }) {
             <Link
               key={link.href}
               href={link.href}
-              className="block rounded px-3 py-2 text-xs tracking-[0.14em] text-[#cfcfcf] hover:bg-[#1a1a1a] hover:text-white"
+              className="block rounded-[10px] px-3 py-2 text-sm text-[#cfcfcf] hover:bg-white/5 hover:text-white"
             >
               {link.label}
             </Link>

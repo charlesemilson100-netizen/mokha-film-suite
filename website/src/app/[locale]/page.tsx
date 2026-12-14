@@ -4,11 +4,11 @@ import { HeroShowreel } from "@/components/home/HeroShowreel";
 import { BeforeAfterSlider } from "@/components/ui/BeforeAfterSlider";
 import {
   getBeforeAfter,
-  getFeaturedProjects,
   getServices,
   getSiteSettings,
   getTestimonials,
 } from "@/lib/content";
+import { getFeaturedProjectsAsync } from "@/lib/content-server";
 import { isLocale, t } from "@/lib/i18n";
 
 export default async function HomePage({
@@ -20,7 +20,7 @@ export default async function HomePage({
   if (!isLocale(raw)) notFound();
   const locale = raw;
   const site = getSiteSettings();
-  const featured = getFeaturedProjects();
+  const featured = await getFeaturedProjectsAsync();
   const services = getServices().slice(0, 6);
   const pairs = getBeforeAfter().slice(0, 1);
   const testimonials = getTestimonials().filter((x) => x.published);
@@ -49,7 +49,7 @@ export default async function HomePage({
         <section className="py-20">
           <div className="section-rail">
             <div className="mx-auto max-w-7xl px-4 md:px-6 py-3 flex items-center gap-3">
-              <span className="text-xs tracking-[0.25em] uppercase text-soft-gray">
+              <span className="text-sm font-medium text-soft-gray">
                 {t(locale, "selected_work")}
               </span>
             </div>
@@ -59,7 +59,7 @@ export default async function HomePage({
               <Link
                 key={project.id}
                 href={`${prefix}/portfolio/${project.slug}?from=${project.category}`}
-                className="group relative overflow-hidden rounded-lg border border-border bg-charcoal"
+                className="group relative overflow-hidden rounded-[20px] border border-border surface-card"
               >
                 <div className="aspect-[16/10] overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -72,17 +72,17 @@ export default async function HomePage({
                 <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent opacity-90" />
                 <div className="absolute bottom-0 p-5 w-full flex items-end justify-between gap-3">
                   <div>
-                    <p className="text-[10px] tracking-[0.2em] uppercase text-champagne">
+                    <p className="text-xs font-medium text-champagne">
                       {project.category.replace("-", " ")} · {project.year}
                     </p>
-                    <h3 className="font-display text-2xl uppercase tracking-wide mt-1">
+                    <h3 className="font-display text-2xl font-semibold tracking-tight mt-1">
                       {project.title}
                     </h3>
                     <p className="text-sm text-soft-gray mt-1 line-clamp-2">
                       {project.synopsis}
                     </p>
                   </div>
-                  <span className="btn-admin shrink-0">{t(locale, "watch")}</span>
+                  <span className="btn-primary shrink-0 text-sm">{t(locale, "watch")}</span>
                 </div>
               </Link>
             ))}
@@ -93,8 +93,8 @@ export default async function HomePage({
       {v.introduction && (
         <section className="mx-auto max-w-7xl px-4 md:px-6 py-20 grid md:grid-cols-12 gap-10">
           <div className="md:col-span-4">
-            <p className="text-xs tracking-[0.25em] uppercase text-soft-gray">Introduction</p>
-            <h2 className="font-display text-4xl md:text-5xl uppercase mt-3 tracking-tight">
+            <p className="text-sm font-medium text-soft-gray">Introduction</p>
+            <h2 className="font-display text-4xl md:text-5xl font-semibold mt-3 tracking-tight">
               {site.personName}
             </h2>
           </div>
@@ -125,7 +125,7 @@ export default async function HomePage({
         <section className="py-16">
           <div className="section-rail">
             <div className="mx-auto max-w-7xl px-4 md:px-6 py-3">
-              <span className="text-xs tracking-[0.25em] uppercase text-soft-gray">
+              <span className="text-sm font-medium text-soft-gray">
                 {t(locale, "what_i_do")}
               </span>
             </div>
@@ -135,9 +135,9 @@ export default async function HomePage({
               <Link
                 key={service.id}
                 href={`${prefix}/services#${service.slug}`}
-                className="admin-panel rounded-lg p-6 hover:border-champagne/40 transition-colors"
+                className="surface-card p-6 hover:border-champagne/40 transition-colors"
               >
-                <h3 className="font-display text-xl uppercase tracking-wide">
+                <h3 className="font-display text-xl font-semibold tracking-tight">
                   {service.title}
                 </h3>
                 <p className="text-sm text-soft-gray mt-3">{service.summary}</p>
@@ -149,10 +149,10 @@ export default async function HomePage({
 
       {v.aiStudio && (
         <section className="mx-auto max-w-7xl px-4 md:px-6 py-20">
-          <p className="text-xs tracking-[0.25em] uppercase text-soft-gray">
+          <p className="text-sm font-medium text-soft-gray">
             {t(locale, "ai_studio")}
           </p>
-          <h2 className="font-display text-4xl md:text-6xl uppercase mt-3 max-w-3xl">
+          <h2 className="font-display text-4xl md:text-6xl font-semibold tracking-tight mt-3 max-w-3xl">
             {t(locale, "ai_headline")}
           </h2>
           <p className="prose-mr mt-6 max-w-2xl">
@@ -180,7 +180,7 @@ export default async function HomePage({
       {v.process && (
         <section className="py-16 bg-charcoal/50">
           <div className="mx-auto max-w-7xl px-4 md:px-6">
-            <p className="text-xs tracking-[0.25em] uppercase text-soft-gray">
+            <p className="text-sm font-medium text-soft-gray">
               {t(locale, "process")}
             </p>
             <div className="mt-8 grid gap-6 md:grid-cols-5">
@@ -192,8 +192,8 @@ export default async function HomePage({
                 ["05", "Delivery", "Optimized finals for every required platform."],
               ].map(([num, title, copy]) => (
                 <div key={num} className="border-t border-border pt-4">
-                  <p className="text-champagne font-display text-sm">{num}</p>
-                  <h3 className="font-display uppercase tracking-wide mt-2">{title}</h3>
+                  <p className="text-champagne font-medium text-sm">{num}</p>
+                  <h3 className="font-display font-semibold tracking-tight mt-2">{title}</h3>
                   <p className="text-sm text-soft-gray mt-2">{copy}</p>
                 </div>
               ))}
@@ -222,7 +222,7 @@ export default async function HomePage({
 
       {v.finalCta && (
         <section className="mx-auto max-w-7xl px-4 md:px-6 py-24 text-center">
-          <h2 className="font-display text-4xl md:text-6xl uppercase tracking-tight">
+          <h2 className="font-display text-4xl md:text-6xl font-semibold tracking-tight">
             {t(locale, "final_cta_title")}
             <br />
             {t(locale, "final_cta_sub")}

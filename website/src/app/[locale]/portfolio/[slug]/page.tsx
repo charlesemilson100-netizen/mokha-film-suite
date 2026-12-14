@@ -1,12 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { VideoPlayer } from "@/components/portfolio/VideoPlayer";
-import {
-  getHireServiceForCategory,
-  getProjectBySlug,
-  getProjects,
-  getSimilarProjects,
-} from "@/lib/content";
+import { getHireServiceForCategory, getProjects } from "@/lib/content";
+import { getProjectBySlugAsync, getSimilarProjectsAsync } from "@/lib/content-server";
 import { isLocale, t } from "@/lib/i18n";
 
 export function generateStaticParams() {
@@ -24,13 +20,13 @@ export default async function ProjectPage({
 }) {
   const { locale: raw, slug } = await params;
   if (!isLocale(raw)) notFound();
-  const project = getProjectBySlug(slug);
+  const project = await getProjectBySlugAsync(slug);
   if (!project) notFound();
 
   const sp = await searchParams;
   const fromFilter = typeof sp.from === "string" ? sp.from : "";
   const hireService = getHireServiceForCategory(project.category);
-  const similar = getSimilarProjects(project, 3);
+  const similar = await getSimilarProjectsAsync(project, 3);
 
   const hireHref = hireService
     ? `/${raw}/contact?service=${encodeURIComponent(hireService.title)}&desc=${encodeURIComponent(
@@ -56,10 +52,10 @@ export default async function ProjectPage({
         </Link>
       )}
 
-      <p className="text-xs tracking-[0.25em] uppercase text-soft-gray mt-4">
+      <p className="text-sm font-medium text-soft-gray mt-4">
         {project.category.replace(/-/g, " ")} · {project.status} · {project.year}
       </p>
-      <h1 className="font-display text-5xl md:text-7xl uppercase mt-3 tracking-tight">
+      <h1 className="font-display text-5xl md:text-7xl font-semibold mt-3 tracking-tight">
         {project.title}
       </h1>
       <p className="text-soft-gray mt-3">

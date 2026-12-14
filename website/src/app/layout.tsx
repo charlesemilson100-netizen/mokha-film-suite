@@ -1,22 +1,19 @@
 import type { Metadata } from "next";
-import { Instrument_Serif, Manrope, Space_Grotesk } from "next/font/google";
+import { Manrope, Plus_Jakarta_Sans } from "next/font/google";
 import { getSiteSettings } from "@/lib/content";
 import "./globals.css";
 
-const spaceGrotesk = Space_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-space-grotesk",
+/* Plus Jakarta = Apple/Fluent UI feel for Latin; Manrope covers Cyrillic fallbacks. */
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-jakarta",
+  weight: ["400", "500", "600", "700", "800"],
 });
 
 const manrope = Manrope({
   subsets: ["latin", "cyrillic"],
   variable: "--font-manrope",
-});
-
-const instrumentSerif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  variable: "--font-instrument-serif",
+  weight: ["400", "500", "600", "700"],
 });
 
 const site = getSiteSettings();
@@ -41,9 +38,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="bg-deep-black">
-      <body
-        className={`${spaceGrotesk.variable} ${manrope.variable} ${instrumentSerif.variable} antialiased`}
-      >
+      <body className={`${jakarta.variable} ${manrope.variable} antialiased font-sans`}>
         <div className="film-grain" aria-hidden />
         {children}
       </body>

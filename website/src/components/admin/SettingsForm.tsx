@@ -39,6 +39,16 @@ export function SettingsForm({ initial }: { initial: SiteSettings }) {
             value={settings.heroPoster}
             onChange={(v) => update("heroPoster", v)}
           />
+          <Text
+            label="YouTube channel ID (UC…) for auto sync"
+            value={settings.youtubeChannelId || ""}
+            onChange={(v) => update("youtubeChannelId", v)}
+          />
+          <Text
+            label="YouTube playlist ID for auto sync"
+            value={settings.youtubePlaylistId || ""}
+            onChange={(v) => update("youtubePlaylistId", v)}
+          />
         </div>
         <label className="block text-sm mt-4">
           <span className="text-[#969696]">Description</span>

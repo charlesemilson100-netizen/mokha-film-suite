@@ -51,15 +51,15 @@ export function HeroShowreel({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={poster} alt="" className="absolute inset-0 h-full w-full object-cover" />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-deep-black via-deep-black/70 to-black/25" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0c0b0a] via-[#0c0b0a]/75 to-black/20" />
       </div>
 
-      <div className="relative z-10 mx-auto max-w-7xl px-4 md:px-6 pb-20 pt-32 w-full">
-        <p className="text-champagne text-xs tracking-[0.35em] uppercase mb-4">{studioName}</p>
-        <h1 className="font-display text-5xl md:text-7xl lg:text-8xl tracking-tight uppercase max-w-4xl">
+      <div className="relative z-10 mx-auto max-w-7xl px-4 md:px-6 pb-20 pt-32 w-full reveal">
+        <p className="text-champagne text-sm font-medium tracking-[0.08em] mb-4">{studioName}</p>
+        <h1 className="font-display text-5xl md:text-7xl lg:text-[5.5rem] font-semibold tracking-[-0.04em] max-w-4xl leading-[0.95]">
           {personName}
         </h1>
-        <p className="font-serif text-2xl md:text-3xl text-warm-white/90 mt-4 whitespace-pre-line max-w-xl">
+        <p className="text-xl md:text-2xl text-warm-white/88 mt-5 whitespace-pre-line max-w-xl font-medium tracking-[-0.02em]">
           {headlineSupporting}
         </p>
         <p className="prose-mr mt-6 max-w-2xl text-base md:text-lg">{description}</p>
@@ -81,7 +81,7 @@ export function HeroShowreel({
             {labels.startProject}
           </Link>
         </div>
-        <p className="mt-8 text-xs tracking-[0.2em] uppercase text-soft-gray">{labels.basedIn}</p>
+        <p className="mt-8 text-sm text-soft-gray">{labels.basedIn}</p>
       </div>
     </section>
   );
