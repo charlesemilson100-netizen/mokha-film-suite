@@ -1,0 +1,133 @@
+export type Locale = "en" | "ru" | "fr" | "ht";
+
+export type ProjectCategory =
+  | "films"
+  | "commercials"
+  | "music-videos"
+  | "real-estate"
+  | "ai-productions"
+  | "photography"
+  | "social-media"
+  | "motion-graphics"
+  | "behind-the-scenes";
+
+export type ProjectStatus = "published" | "personal" | "experimental" | "concept";
+
+export type Project = {
+  id: string;
+  slug: string;
+  title: string;
+  category: ProjectCategory;
+  year: number;
+  role: string;
+  client?: string;
+  status: ProjectStatus;
+  featured: boolean;
+  sortOrder: number;
+  coverImage: string;
+  youtubeId?: string;
+  vimeoId?: string;
+  aspect: "horizontal" | "vertical" | "square";
+  synopsis: string;
+  description: string;
+  challenge?: string;
+  approach?: string;
+  process?: string;
+  tools: string[];
+  relatedSlugs?: string[];
+};
+
+export type Service = {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  items: string[];
+};
+
+export type BeforeAfter = {
+  id: string;
+  title: string;
+  beforeImage: string;
+  afterImage: string;
+  description: string;
+  isPlaceholder: boolean;
+};
+
+export type Testimonial = {
+  id: string;
+  name: string;
+  role: string;
+  quote: string;
+  published: boolean;
+};
+
+export type Inquiry = {
+  id: string;
+  createdAt: string;
+  fullName: string;
+  email: string;
+  phone?: string;
+  company?: string;
+  country?: string;
+  preferredLanguage: Locale;
+  serviceType: string;
+  projectDescription: string;
+  budget?: string;
+  deliveryDate?: string;
+  referenceLinks?: string;
+  preferredContact: string;
+  status: "new" | "in-progress" | "closed";
+};
+
+export type SiteSettings = {
+  siteName: string;
+  personName: string;
+  studioName: string;
+  tagline: string;
+  headlineSupporting: string;
+  description: string;
+  location: string;
+  availableWorldwide: boolean;
+  languages: Locale[];
+  socials: {
+    youtube: string;
+    instagram: string;
+    photographySite: string;
+    whatsapp: string;
+    telegram: string;
+    email: string;
+    phone: string;
+  };
+  theme: {
+    deepBlack: string;
+    charcoal: string;
+    warmWhite: string;
+    mocha: string;
+    champagne: string;
+    softGray: string;
+    adminBlue: string;
+    adminRed: string;
+  };
+  seo: {
+    title: string;
+    description: string;
+    ogImage: string;
+  };
+  analytics: {
+    gaId: string;
+    metaPixelId: string;
+  };
+  sectionVisibility: {
+    selectedWork: boolean;
+    introduction: boolean;
+    whatIDo: boolean;
+    aiStudio: boolean;
+    behindTheScenes: boolean;
+    process: boolean;
+    testimonials: boolean;
+    finalCta: boolean;
+  };
+  showreelYoutubeId: string;
+  heroPoster: string;
+};
