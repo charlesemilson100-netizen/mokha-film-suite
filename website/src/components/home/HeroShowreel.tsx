@@ -70,16 +70,20 @@ export function HeroShowreel({
         <MouseField />
       </div>
 
-      <div className="relative z-10 mx-auto max-w-7xl px-4 md:px-6 pb-20 pt-32 w-full reveal">
-        <p className="text-champagne text-sm font-medium tracking-[0.08em] mb-4">{studioName}</p>
-        <h1 className="font-display text-5xl md:text-7xl lg:text-[5.5rem] font-semibold tracking-[-0.04em] max-w-4xl leading-[0.95]">
+      <div className="relative z-10 mx-auto max-w-7xl px-4 md:px-6 pb-24 md:pb-20 pt-28 md:pt-32 w-full reveal">
+        <p className="text-champagne text-xs sm:text-sm font-medium tracking-[0.08em] mb-3 md:mb-4">
+          {studioName}
+        </p>
+        <h1 className="font-display text-[2.6rem] leading-[0.95] sm:text-5xl md:text-7xl lg:text-[5.5rem] font-semibold tracking-[-0.04em] max-w-4xl">
           {personName}
         </h1>
-        <p className="text-xl md:text-2xl text-warm-white/90 mt-5 whitespace-pre-line max-w-xl font-medium tracking-[-0.02em]">
+        <p className="text-lg sm:text-xl md:text-2xl text-warm-white/90 mt-4 md:mt-5 whitespace-pre-line max-w-xl font-medium tracking-[-0.02em]">
           {headlineSupporting}
         </p>
-        <p className="prose-mr mt-6 max-w-2xl text-base md:text-lg">{description}</p>
-        <div className="mt-8 flex flex-wrap gap-3">
+        <p className="prose-mr mt-4 md:mt-6 max-w-2xl text-sm sm:text-base md:text-lg line-clamp-4 md:line-clamp-none">
+          {description}
+        </p>
+        <div className="mt-6 md:mt-8 flex flex-wrap gap-2.5 md:gap-3">
           {(direct || youtubeId) && (
             <button
               type="button"
@@ -97,7 +101,7 @@ export function HeroShowreel({
             {labels.startProject}
           </Link>
         </div>
-        <p className="mt-8 text-sm text-soft-gray">{labels.basedIn}</p>
+        <p className="mt-6 md:mt-8 text-xs sm:text-sm text-soft-gray">{labels.basedIn}</p>
       </div>
     </section>
   );

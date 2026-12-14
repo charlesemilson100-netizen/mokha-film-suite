@@ -232,6 +232,124 @@ body {
   }
 }
 
+/* YouTube-style mobile browse */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.filter-rail {
+  position: sticky;
+  top: 4.25rem;
+  z-index: 20;
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--deep-black) 92%, transparent),
+    color-mix(in srgb, var(--deep-black) 78%, transparent)
+  );
+  backdrop-filter: blur(12px);
+}
+
+.play-orb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 2.35rem;
+  height: 2.35rem;
+  padding: 0 0.7rem;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #061018;
+  background: linear-gradient(180deg, #fff, var(--accent-soft));
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: var(--glow);
+}
+
+.play-orb-idle {
+  opacity: 0.92;
+}
+
+.play-orb-icon {
+  width: 0;
+  height: 0;
+  border-style: solid;
+  border-width: 5px 0 5px 8px;
+  border-color: transparent transparent transparent #061018;
+  margin-left: 1px;
+}
+
+.play-orb-label {
+  display: none;
+}
+
+.video-card:active .play-orb,
+.video-card:hover .play-orb {
+  transform: scale(1.06);
+  min-width: 2.75rem;
+  height: 2.75rem;
+  padding: 0 0.85rem;
+}
+
+.video-card:active .play-orb-label,
+.video-card:hover .play-orb-label {
+  display: inline;
+}
+
+@media (max-width: 767px) {
+  .filter-rail {
+    top: 3.75rem;
+    margin-left: -0.75rem;
+    margin-right: -0.75rem;
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+  .video-card {
+    animation: rise-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .video-card:nth-child(2) {
+    animation-delay: 0.04s;
+  }
+  .video-card:nth-child(3) {
+    animation-delay: 0.08s;
+  }
+  .video-card:nth-child(4) {
+    animation-delay: 0.12s;
+  }
+  .video-card:nth-child(5) {
+    animation-delay: 0.16s;
+  }
+  .video-card:nth-child(6) {
+    animation-delay: 0.2s;
+  }
+}
+
+@media (max-width: 767px) {
+  .btn-primary,
+  .btn-ghost {
+    padding: 0.65rem 1rem;
+    font-size: 0.875rem;
+  }
+
+  .surface-card {
+    border-radius: 12px;
+  }
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 .mouse-field {
   pointer-events: none;
   position: absolute;

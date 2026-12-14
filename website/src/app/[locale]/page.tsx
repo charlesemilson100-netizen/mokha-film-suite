@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HeroShowreel } from "@/components/home/HeroShowreel";
+import { VideoCard } from "@/components/portfolio/VideoCard";
 import { BeforeAfterSlider } from "@/components/ui/BeforeAfterSlider";
 import {
   getBeforeAfter,
@@ -27,7 +28,7 @@ export default async function HomePage({
   const prefix = `/${locale}`;
 
   return (
-    <div className="pb-20 md:pb-0">
+    <div className="pb-24 md:pb-0">
       <HeroShowreel
         youtubeId={site.showreelYoutubeId}
         videoUrl={site.showreelVideoUrl}
@@ -46,45 +47,30 @@ export default async function HomePage({
       />
 
       {v.selectedWork && (
-        <section className="py-20">
+        <section className="py-12 md:py-20">
           <div className="section-rail">
-            <div className="mx-auto max-w-7xl px-4 md:px-6 py-3 flex items-center gap-3">
+            <div className="mx-auto max-w-7xl px-4 md:px-6 py-3 flex items-center justify-between gap-3">
               <span className="text-sm font-medium text-soft-gray">
                 {t(locale, "selected_work")}
               </span>
+              <Link
+                href={`${prefix}/portfolio`}
+                className="text-xs text-champagne font-medium md:hidden"
+              >
+                See all →
+              </Link>
             </div>
           </div>
-          <div className="mx-auto max-w-7xl px-4 md:px-6 mt-10 grid gap-6 md:grid-cols-2">
+          {/* YouTube-style 2-col browse on phones */}
+          <div className="mx-auto max-w-7xl px-3 sm:px-4 md:px-6 mt-5 md:mt-10 grid grid-cols-2 gap-2.5 sm:gap-4 md:gap-6 md:grid-cols-2 pb-4">
             {featured.map((project) => (
-              <Link
+              <VideoCard
                 key={project.id}
+                project={project}
                 href={`${prefix}/portfolio/${project.slug}?from=${project.category}`}
-                className="group relative overflow-hidden rounded-[20px] border border-border surface-card"
-              >
-                <div className="aspect-[16/10] overflow-hidden">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={project.coverImage}
-                    alt=""
-                    className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
-                  />
-                </div>
-                <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent opacity-90" />
-                <div className="absolute bottom-0 p-5 w-full flex items-end justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-medium text-champagne">
-                      {project.category.replace("-", " ")} · {project.year}
-                    </p>
-                    <h3 className="font-display text-2xl font-semibold tracking-tight mt-1">
-                      {project.title}
-                    </h3>
-                    <p className="text-sm text-soft-gray mt-1 line-clamp-2">
-                      {project.synopsis}
-                    </p>
-                  </div>
-                  <span className="btn-primary shrink-0 text-sm">{t(locale, "watch")}</span>
-                </div>
-              </Link>
+                compact
+                watchLabel={t(locale, "watch")}
+              />
             ))}
           </div>
         </section>

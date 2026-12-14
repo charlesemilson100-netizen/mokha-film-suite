@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { VideoCard } from "@/components/portfolio/VideoCard";
 import { portfolioCategories } from "@/lib/content";
 import type { Locale, Project, ProjectCategory } from "@/lib/types";
 
@@ -70,67 +70,43 @@ export function PortfolioGrid({
 
   return (
     <div>
-      <div className="flex flex-wrap gap-2 mb-8">
-        {portfolioCategories.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            onClick={() => selectFilter(cat.id)}
-            className={filter === cat.id ? "chip chip-active" : "chip"}
-          >
-            {cat.label}
-          </button>
-        ))}
+      {/* YouTube-style horizontal filter chips */}
+      <div className="filter-rail -mx-4 px-4 md:mx-0 md:px-0 mb-5 md:mb-8">
+        <div className="flex gap-2 overflow-x-auto pb-1 snap-x snap-mandatory no-scrollbar">
+          {portfolioCategories.map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => selectFilter(cat.id)}
+              className={`snap-start shrink-0 ${filter === cat.id ? "chip chip-active" : "chip"}`}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {filter !== "all" && (
-        <p className="text-xs text-soft-gray mb-4">
-          Showing <span className="text-champagne">{filter.replace(/-/g, " ")}</span> · filter
-          remembered for this visit
+        <p className="text-xs text-soft-gray mb-3 md:mb-4">
+          Showing <span className="text-champagne">{filter.replace(/-/g, " ")}</span>
         </p>
       )}
 
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Mobile: 2 columns YouTube browse · tablet 2 · desktop 3 */}
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-3 lg:gap-5">
         {visible.map((project) => (
-          <Link
+          <VideoCard
             key={project.id}
+            project={project}
             href={`/${locale}/portfolio/${project.slug}?from=${filter}`}
-            className="group surface-card overflow-hidden"
-          >
-            <div
-              className={
-                project.aspect === "vertical"
-                  ? "aspect-[9/16] max-h-[420px] mx-auto bg-black"
-                  : project.aspect === "square"
-                    ? "aspect-square"
-                    : "aspect-video"
-              }
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={project.coverImage}
-                alt=""
-                className="h-full w-full object-cover object-center transition duration-500 group-hover:scale-[1.03]"
-              />
-            </div>
-            <div className="p-4 flex items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-medium text-champagne">
-                  {project.status} · {project.year} · {project.aspect}
-                </p>
-                <h2 className="font-display text-lg font-semibold tracking-tight mt-1">
-                  {project.title}
-                </h2>
-                <p className="text-xs text-soft-gray mt-1 line-clamp-2">{project.synopsis}</p>
-              </div>
-              <span className="btn-ghost shrink-0 text-xs py-2 px-3">Details</span>
-            </div>
-          </Link>
+            compact
+            watchLabel="Play"
+          />
         ))}
       </div>
 
       {visible.length === 0 && (
-        <p className="text-soft-gray text-sm">No projects in this category yet.</p>
+        <p className="text-soft-gray text-sm py-10 text-center">No projects in this category yet.</p>
       )}
     </div>
   );
