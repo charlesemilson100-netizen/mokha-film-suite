@@ -1,14 +1,30 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { getServices } from "@/lib/content";
 import type { Locale } from "@/lib/types";
 
 const services = getServices();
 
-export function ContactForm({ locale }: { locale: Locale }) {
+export function ContactForm({
+  locale,
+  defaultService = "",
+  defaultPackage = "",
+  defaultDescription = "",
+}: {
+  locale: Locale;
+  defaultService?: string;
+  defaultPackage?: string;
+  defaultDescription?: string;
+}) {
+  const router = useRouter();
   const [status, setStatus] = useState<"idle" | "loading" | "ok" | "error">("idle");
   const [message, setMessage] = useState("");
+
+  const initialDescription = [defaultPackage && `Package interest: ${defaultPackage}`, defaultDescription]
+    .filter(Boolean)
+    .join("\n\n");
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -25,7 +41,11 @@ export function ContactForm({ locale }: { locale: Locale }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed");
       setStatus("ok");
-      setMessage("Inquiry sent. Charles will get back to you.");
+      setMessage("Brief received. Opening your confirmation…");
+      if (data.accessToken) {
+        router.push(`/${locale}/inquiry/${data.accessToken}`);
+        return;
+      }
       e.currentTarget.reset();
     } catch (err) {
       setStatus("error");
@@ -68,7 +88,7 @@ export function ContactForm({ locale }: { locale: Locale }) {
             name="serviceType"
             required
             className="mt-1 w-full rounded-md bg-charcoal border border-border px-3 py-2"
-            defaultValue=""
+            defaultValue={defaultService || ""}
           >
             <option value="" disabled>
               Select a service
@@ -86,6 +106,7 @@ export function ContactForm({ locale }: { locale: Locale }) {
             name="projectDescription"
             required
             rows={5}
+            defaultValue={initialDescription}
             className="mt-1 w-full rounded-md bg-charcoal border border-border px-3 py-2"
           />
         </label>

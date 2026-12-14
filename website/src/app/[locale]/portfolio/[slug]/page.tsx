@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { VideoPlayer } from "@/components/portfolio/VideoPlayer";
-import { getProjectBySlug, getProjects } from "@/lib/content";
+import {
+  getHireServiceForCategory,
+  getProjectBySlug,
+  getProjects,
+  getSimilarProjects,
+} from "@/lib/content";
 import { isLocale, t } from "@/lib/i18n";
 
 export function generateStaticParams() {
@@ -12,21 +17,46 @@ export function generateStaticParams() {
 
 export default async function ProjectPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string; slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { locale: raw, slug } = await params;
   if (!isLocale(raw)) notFound();
   const project = getProjectBySlug(slug);
   if (!project) notFound();
 
-  const related = (project.relatedSlugs || [])
-    .map((s) => getProjectBySlug(s))
-    .filter(Boolean);
+  const sp = await searchParams;
+  const fromFilter = typeof sp.from === "string" ? sp.from : "";
+  const hireService = getHireServiceForCategory(project.category);
+  const similar = getSimilarProjects(project, 3);
+
+  const hireHref = hireService
+    ? `/${raw}/contact?service=${encodeURIComponent(hireService.title)}&desc=${encodeURIComponent(
+        `I'd like something in the spirit of “${project.title}” (${project.category}).`,
+      )}`
+    : `/${raw}/contact`;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 md:px-6 py-16">
-      <p className="text-xs tracking-[0.25em] uppercase text-soft-gray">
+    <div className="mx-auto max-w-7xl px-4 md:px-6 py-16 pb-28 md:pb-16">
+      {fromFilter && fromFilter !== "all" ? (
+        <Link
+          href={`/${raw}/portfolio?cat=${encodeURIComponent(fromFilter)}`}
+          className="text-xs uppercase tracking-[0.18em] text-soft-gray hover:text-champagne"
+        >
+          ← Back to {fromFilter.replace(/-/g, " ")}
+        </Link>
+      ) : (
+        <Link
+          href={`/${raw}/portfolio`}
+          className="text-xs uppercase tracking-[0.18em] text-soft-gray hover:text-champagne"
+        >
+          ← Portfolio
+        </Link>
+      )}
+
+      <p className="text-xs tracking-[0.25em] uppercase text-soft-gray mt-4">
         {project.category.replace(/-/g, " ")} · {project.status} · {project.year}
       </p>
       <h1 className="font-display text-5xl md:text-7xl uppercase mt-3 tracking-tight">
@@ -92,33 +122,59 @@ export default async function ProjectPage({
               ))}
             </ul>
           </div>
-          <Link href={`/${raw}/contact`} className="inline-flex btn-primary w-full justify-center">
-            {t(raw, "start_project")}
-          </Link>
+
+          <div className="admin-panel rounded-lg p-5 border border-champagne/30">
+            <p className="text-[10px] tracking-[0.2em] uppercase text-champagne">Hire for this</p>
+            <h2 className="font-display uppercase tracking-wide text-xl mt-2">
+              {hireService?.title || "Start a project"}
+            </h2>
+            <p className="text-sm text-soft-gray mt-2">
+              Prefill a brief for work like <span className="text-warm-white">{project.title}</span>
+              {hireService ? ` under ${hireService.title}` : ""}.
+            </p>
+            <Link href={hireHref} className="inline-flex btn-primary w-full justify-center mt-4">
+              Hire for this
+            </Link>
+          </div>
         </aside>
       </div>
 
-      {related.length > 0 && (
+      {similar.length > 0 && (
         <section className="mt-16">
           <h2 className="font-display uppercase tracking-wide text-sm text-soft-gray">
-            Related projects
+            Similar projects
           </h2>
           <div className="mt-4 grid sm:grid-cols-2 md:grid-cols-3 gap-4">
-            {related.map(
-              (item) =>
-                item && (
-                  <Link
-                    key={item.id}
-                    href={`/${raw}/portfolio/${item.slug}`}
-                    className="admin-panel rounded-lg overflow-hidden"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={item.coverImage} alt="" className="aspect-video object-cover w-full" />
-                    <p className="p-3 font-display uppercase text-sm">{item.title}</p>
-                  </Link>
-                ),
-            )}
+            {similar.map((item) => (
+              <Link
+                key={item.id}
+                href={`/${raw}/portfolio/${item.slug}${fromFilter ? `?from=${fromFilter}` : ""}`}
+                className="admin-panel rounded-lg overflow-hidden"
+              >
+                <div
+                  className={
+                    item.aspect === "vertical"
+                      ? "aspect-[9/16] max-h-64 mx-auto bg-black"
+                      : "aspect-video"
+                  }
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.coverImage}
+                    alt=""
+                    className="h-full w-full object-cover object-center"
+                  />
+                </div>
+                <p className="p-3 font-display uppercase text-sm">{item.title}</p>
+              </Link>
+            ))}
           </div>
+          <Link
+            href={`/${raw}/portfolio?cat=${project.category}`}
+            className="inline-flex btn-ghost mt-6"
+          >
+            More {project.category.replace(/-/g, " ")}
+          </Link>
         </section>
       )}
     </div>

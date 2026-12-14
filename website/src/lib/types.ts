@@ -37,12 +37,23 @@ export type Project = {
   relatedSlugs?: string[];
 };
 
+export type ServicePackage = {
+  id: string;
+  name: string;
+  outcome: string;
+  deliverables: string[];
+  timeline: string;
+  priceFrom: string;
+  priceNote?: string;
+};
+
 export type Service = {
   id: string;
   slug: string;
   title: string;
   summary: string;
   items: string[];
+  packages: ServicePackage[];
 };
 
 export type BeforeAfter = {
@@ -64,6 +75,7 @@ export type Testimonial = {
 
 export type Inquiry = {
   id: string;
+  accessToken: string;
   createdAt: string;
   fullName: string;
   email: string;
@@ -78,6 +90,7 @@ export type Inquiry = {
   referenceLinks?: string;
   preferredContact: string;
   status: "new" | "in-progress" | "closed";
+  replyEta: string;
 };
 
 export type SiteSettings = {

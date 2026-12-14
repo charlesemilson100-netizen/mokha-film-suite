@@ -93,3 +93,33 @@ export function getBeforeAfter(): BeforeAfter[] {
 export function getTestimonials(): Testimonial[] {
   return [];
 }
+
+const categoryToServiceSlug: Record<ProjectCategory, string> = {
+  films: "filmmaking",
+  commercials: "commercial",
+  "music-videos": "filmmaking",
+  "real-estate": "real-estate",
+  "ai-productions": "ai-video",
+  photography: "photography",
+  "social-media": "social-media",
+  "motion-graphics": "post-production",
+  "behind-the-scenes": "filmmaking",
+};
+
+export function getHireServiceForCategory(category: ProjectCategory): Service | undefined {
+  return getServiceBySlug(categoryToServiceSlug[category]);
+}
+
+export function getSimilarProjects(project: Project, limit = 3): Project[] {
+  const related = (project.relatedSlugs || [])
+    .map((slug) => getProjectBySlug(slug))
+    .filter((p): p is Project => Boolean(p));
+
+  if (related.length >= limit) return related.slice(0, limit);
+
+  const sameCategory = getProjects().filter(
+    (p) => p.id !== project.id && p.category === project.category && !related.some((r) => r.id === p.id),
+  );
+
+  return [...related, ...sameCategory].slice(0, limit);
+}

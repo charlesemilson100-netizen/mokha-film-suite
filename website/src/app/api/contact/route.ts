@@ -1,4 +1,4 @@
-import { randomUUID } from "crypto";
+import { randomBytes, randomUUID } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 import { NextResponse } from "next/server";
@@ -16,6 +16,7 @@ export async function POST(request: Request) {
 
     const inquiry: Inquiry = {
       id: randomUUID(),
+      accessToken: randomBytes(24).toString("hex"),
       createdAt: new Date().toISOString(),
       fullName: String(body.fullName || "").trim(),
       email: String(body.email || "").trim(),
@@ -30,6 +31,7 @@ export async function POST(request: Request) {
       referenceLinks: String(body.referenceLinks || "").trim() || undefined,
       preferredContact: String(body.preferredContact || "email"),
       status: "new",
+      replyEta: "Within 24 hours",
     };
 
     if (!inquiry.fullName || !inquiry.email || !inquiry.projectDescription) {
@@ -47,7 +49,12 @@ export async function POST(request: Request) {
     existing.unshift(inquiry);
     await fs.writeFile(inquiriesPath, JSON.stringify(existing, null, 2));
 
-    return NextResponse.json({ ok: true, id: inquiry.id });
+    return NextResponse.json({
+      ok: true,
+      id: inquiry.id,
+      accessToken: inquiry.accessToken,
+      replyEta: inquiry.replyEta,
+    });
   } catch {
     return NextResponse.json(
       {

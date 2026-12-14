@@ -22,6 +22,7 @@ const en: Dict = {
   nav_contact: "Contact",
   cta_work: "Let's Work Together",
   watch_showreel: "Watch Showreel",
+  watch_with_sound: "Watch with sound",
   explore_work: "Explore My Work",
   start_project: "Start a Project",
   based_in: "Based in Russia · Available Worldwide",

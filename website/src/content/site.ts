@@ -50,7 +50,8 @@ export const siteSettings: SiteSettings = {
     testimonials: false,
     finalCta: true,
   },
-  showreelYoutubeId: "",
+  // Temporary demo showreel — replace with your official showreel ID in admin
+  showreelYoutubeId: "f7GFt0RNqNY",
   heroPoster:
     "https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=2400&q=80",
 };

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { VideoPlayer } from "@/components/portfolio/VideoPlayer";
+import { HeroShowreel } from "@/components/home/HeroShowreel";
+import { BeforeAfterSlider } from "@/components/ui/BeforeAfterSlider";
 import {
   getBeforeAfter,
   getFeaturedProjects,
@@ -27,60 +28,22 @@ export default async function HomePage({
   const prefix = `/${locale}`;
 
   return (
-    <div>
-      <section className="relative min-h-[92vh] flex items-end">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={site.heroPoster}
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-deep-black via-deep-black/70 to-black/30" />
-        <div className="relative z-10 mx-auto max-w-7xl px-4 md:px-6 pb-20 pt-32 w-full">
-          <p className="text-champagne text-xs tracking-[0.35em] uppercase mb-4">
-            {site.studioName}
-          </p>
-          <h1 className="font-display text-5xl md:text-7xl lg:text-8xl tracking-tight uppercase max-w-4xl">
-            {site.personName}
-          </h1>
-          <p className="font-serif text-2xl md:text-3xl text-warm-white/90 mt-4 whitespace-pre-line max-w-xl">
-            {site.headlineSupporting}
-          </p>
-          <p className="prose-mr mt-6 max-w-2xl text-base md:text-lg">
-            {site.description}
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            {site.showreelYoutubeId ? (
-              <a href={`#showreel`} className="btn-primary">
-                {t(locale, "watch_showreel")}
-              </a>
-            ) : (
-              <Link href={`${prefix}/portfolio`} className="btn-primary">
-                {t(locale, "watch_showreel")}
-              </Link>
-            )}
-            <Link href={`${prefix}/portfolio`} className="btn-ghost">
-              {t(locale, "explore_work")}
-            </Link>
-            <Link href={`${prefix}/contact`} className="btn-ghost">
-              {t(locale, "start_project")}
-            </Link>
-          </div>
-          <p className="mt-8 text-xs tracking-[0.2em] uppercase text-soft-gray">
-            {t(locale, "based_in")}
-          </p>
-        </div>
-      </section>
-
-      {site.showreelYoutubeId ? (
-        <section id="showreel" className="mx-auto max-w-7xl px-4 md:px-6 py-16">
-          <VideoPlayer
-            youtubeId={site.showreelYoutubeId}
-            poster={site.heroPoster}
-            title="Showreel"
-          />
-        </section>
-      ) : null}
+    <div className="pb-20 md:pb-0">
+      <HeroShowreel
+        youtubeId={site.showreelYoutubeId}
+        poster={site.heroPoster}
+        studioName={site.studioName}
+        personName={site.personName}
+        headlineSupporting={site.headlineSupporting}
+        description={site.description}
+        locale={locale}
+        labels={{
+          watchWithSound: t(locale, "watch_with_sound"),
+          exploreWork: t(locale, "explore_work"),
+          startProject: t(locale, "start_project"),
+          basedIn: t(locale, "based_in"),
+        }}
+      />
 
       {v.selectedWork && (
         <section className="py-20">
@@ -95,7 +58,7 @@ export default async function HomePage({
             {featured.map((project) => (
               <Link
                 key={project.id}
-                href={`${prefix}/portfolio/${project.slug}`}
+                href={`${prefix}/portfolio/${project.slug}?from=${project.category}`}
                 className="group relative overflow-hidden rounded-lg border border-border bg-charcoal"
               >
                 <div className="aspect-[16/10] overflow-hidden">
@@ -198,17 +161,14 @@ export default async function HomePage({
             keeping directing craft at the center.
           </p>
           {pairs[0] && (
-            <div className="mt-10 grid md:grid-cols-2 gap-4">
-              <div className="relative overflow-hidden rounded-lg border border-border">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={pairs[0].beforeImage} alt="" className="aspect-video object-cover w-full" />
-                <span className="absolute top-3 left-3 btn-admin-danger">Before</span>
-              </div>
-              <div className="relative overflow-hidden rounded-lg border border-border">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={pairs[0].afterImage} alt="" className="aspect-video object-cover w-full" />
-                <span className="absolute top-3 left-3 btn-admin">After</span>
-              </div>
+            <div className="mt-10">
+              <BeforeAfterSlider
+                beforeImage={pairs[0].beforeImage}
+                afterImage={pairs[0].afterImage}
+                title={pairs[0].title}
+                description={pairs[0].description}
+                isPlaceholder={pairs[0].isPlaceholder}
+              />
             </div>
           )}
           <Link href={`${prefix}/ai-studio`} className="inline-flex btn-primary mt-8">

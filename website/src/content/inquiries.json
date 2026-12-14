@@ -1,1 +1,15 @@
-[]
+[
+  {
+    "id": "036ca135-2e3f-41b9-b99d-b144d0b2f84b",
+    "accessToken": "91fd2804ca9014045fa876546831a36fd8d3d1f2f7dc0b92",
+    "createdAt": "2026-12-14T17:32:24.573Z",
+    "fullName": "Test Client",
+    "email": "test@example.com",
+    "preferredLanguage": "en",
+    "serviceType": "Real Estate Film",
+    "projectDescription": "Need a 60s property film",
+    "preferredContact": "email",
+    "status": "new",
+    "replyEta": "Within 24 hours"
+  }
+]

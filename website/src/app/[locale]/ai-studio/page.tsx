@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BeforeAfterSlider } from "@/components/ui/BeforeAfterSlider";
 import { getBeforeAfter, getProjects } from "@/lib/content";
 import { isLocale, t } from "@/lib/i18n";
 
@@ -14,7 +15,7 @@ export default async function AiStudioPage({
   const aiProjects = getProjects().filter((p) => p.category === "ai-productions");
 
   return (
-    <div className="mx-auto max-w-7xl px-4 md:px-6 py-16">
+    <div className="mx-auto max-w-7xl px-4 md:px-6 py-16 pb-28 md:pb-16">
       <p className="text-xs tracking-[0.25em] uppercase text-soft-gray">AI Creative Studio</p>
       <h1 className="font-display text-5xl md:text-7xl uppercase mt-3 tracking-tight max-w-4xl">
         Imagine Beyond Production Limits.
@@ -44,28 +45,19 @@ export default async function AiStudioPage({
       <section className="mt-16">
         <h2 className="font-display text-2xl uppercase tracking-wide">Before & After</h2>
         <p className="text-sm text-soft-gray mt-2">
-          Layout ready for your real comparisons. Current media is temporary placeholder only.
+          Drag the slider to compare. Replace placeholders with your real transformations in
+          admin.
         </p>
         <div className="mt-8 space-y-10">
           {pairs.map((pair) => (
-            <div key={pair.id}>
-              <h3 className="font-display uppercase tracking-wide text-champagne text-sm">
-                {pair.title}
-              </h3>
-              <p className="text-sm text-soft-gray mt-1">{pair.description}</p>
-              <div className="mt-4 grid md:grid-cols-2 gap-4">
-                <div className="relative overflow-hidden rounded-lg border border-border">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={pair.beforeImage} alt="" className="aspect-video w-full object-cover" />
-                  <span className="absolute top-3 left-3 btn-admin-danger">Before</span>
-                </div>
-                <div className="relative overflow-hidden rounded-lg border border-border">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={pair.afterImage} alt="" className="aspect-video w-full object-cover" />
-                  <span className="absolute top-3 left-3 btn-admin">After</span>
-                </div>
-              </div>
-            </div>
+            <BeforeAfterSlider
+              key={pair.id}
+              beforeImage={pair.beforeImage}
+              afterImage={pair.afterImage}
+              title={pair.title}
+              description={pair.description}
+              isPlaceholder={pair.isPlaceholder}
+            />
           ))}
         </div>
       </section>
@@ -76,7 +68,7 @@ export default async function AiStudioPage({
           {aiProjects.map((project) => (
             <Link
               key={project.id}
-              href={`/${raw}/portfolio/${project.slug}`}
+              href={`/${raw}/portfolio/${project.slug}?from=ai-productions`}
               className="admin-panel rounded-lg overflow-hidden"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -88,10 +80,16 @@ export default async function AiStudioPage({
             </Link>
           ))}
         </div>
+        <Link href={`/${raw}/portfolio?cat=ai-productions`} className="inline-flex btn-ghost mt-6">
+          All AI productions
+        </Link>
       </section>
 
       <div className="mt-12">
-        <Link href={`/${raw}/contact`} className="btn-primary">
+        <Link
+          href={`/${raw}/contact?service=${encodeURIComponent("AI Video Production")}`}
+          className="btn-primary"
+        >
           {t(raw, "start_project")}
         </Link>
       </div>
