@@ -31,6 +31,7 @@ export default async function HomePage({
     <div className="pb-20 md:pb-0">
       <HeroShowreel
         youtubeId={site.showreelYoutubeId}
+        videoUrl={site.showreelVideoUrl}
         poster={site.heroPoster}
         studioName={site.studioName}
         personName={site.personName}

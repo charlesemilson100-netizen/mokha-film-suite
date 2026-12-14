@@ -7,9 +7,11 @@ import type { Locale } from "@/lib/types";
 
 type Props = {
   locale: Locale;
+  logoUrl?: string;
+  siteName?: string;
 };
 
-export function SiteHeader({ locale }: Props) {
+export function SiteHeader({ locale, logoUrl, siteName = "Mr RE" }: Props) {
   const [open, setOpen] = useState(false);
   const prefix = `/${locale}`;
 
@@ -27,11 +29,16 @@ export function SiteHeader({ locale }: Props) {
     <header className="fixed top-0 inset-x-0 z-40 glass-nav">
       <div className="mx-auto max-w-7xl px-4 md:px-6">
         <div className="flex h-[4.25rem] items-center justify-between gap-4">
-          <Link href={prefix} className="flex items-baseline gap-2.5">
-            <span className="font-display text-[1.35rem] font-semibold tracking-[-0.03em] text-warm-white">
-              Mr RE
-            </span>
-            <span className="hidden sm:inline text-[11px] font-medium tracking-[0.12em] text-mocha">
+          <Link href={prefix} className="flex items-center gap-2.5">
+            {logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={logoUrl} alt={siteName} className="h-8 w-auto max-w-[140px] object-contain" />
+            ) : (
+              <span className="font-display text-[1.35rem] font-semibold tracking-[-0.03em] text-warm-white">
+                {siteName}
+              </span>
+            )}
+            <span className="hidden sm:inline text-[11px] font-medium tracking-[0.12em] text-champagne">
               MOKHA FILM
             </span>
           </Link>

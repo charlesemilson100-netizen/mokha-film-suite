@@ -38,28 +38,27 @@ export async function writeProjectsStore(store: ProjectsStore): Promise<Projects
 export function mergeProjects(store: ProjectsStore): Project[] {
   const hidden = new Set(store.hiddenIds);
   const customBySlug = new Map(store.custom.map((p) => [p.slug, p]));
-  const customByVideo = new Map(
-    store.custom
-      .filter((p) => p.youtubeId || p.vimeoId)
-      .map((p) => [p.youtubeId || `v:${p.vimeoId}`, p]),
-  );
 
   const fromSeed = seedProjects
     .filter((p) => !hidden.has(p.id))
     .map((p) => {
-      const override =
-        customBySlug.get(p.slug) ||
-        (p.youtubeId ? customByVideo.get(p.youtubeId) : undefined);
-      if (override && override.id.startsWith("custom-")) {
-        // keep seed unless slug was fully replaced by custom entry with same slug
-        return { ...p, source: "seed" as const };
+      const override = customBySlug.get(p.slug);
+      if (override) {
+        return {
+          ...p,
+          ...override,
+          id: p.id,
+          slug: p.slug,
+          source: override.source || ("manual" as const),
+          coverImage: override.customThumb || override.coverImage || p.coverImage,
+        };
       }
       return { ...p, source: "seed" as const };
     });
 
-  const seedSlugs = new Set(fromSeed.map((p) => p.slug));
+  const seedSlugs = new Set(seedProjects.map((p) => p.slug));
   const seedVideos = new Set(
-    fromSeed.map((p) => p.youtubeId || (p.vimeoId ? `v:${p.vimeoId}` : "")).filter(Boolean),
+    seedProjects.map((p) => p.youtubeId || (p.vimeoId ? `v:${p.vimeoId}` : "")).filter(Boolean),
   );
 
   const extras = store.custom.filter((p) => {
@@ -145,4 +144,41 @@ export async function restoreProject(id: string): Promise<ProjectsStore> {
     ...store,
     hiddenIds: store.hiddenIds.filter((x) => x !== id),
   });
+}
+
+/** Patch fields on a custom project, or create an override entry for a seed project. */
+export async function patchProject(
+  id: string,
+  patch: Partial<Project>,
+): Promise<{ ok: true; project: Project } | { ok: false; error: string }> {
+  const store = await readProjectsStore();
+  const merged = mergeProjects(store);
+  const current = merged.find((p) => p.id === id);
+  if (!current) return { ok: false, error: "Project not found" };
+
+  const next: Project = {
+    ...current,
+    ...patch,
+    id: current.id,
+    slug: current.slug,
+  };
+
+  if (patch.customThumb) {
+    next.coverImage = patch.customThumb;
+  }
+
+  const idx = store.custom.findIndex((p) => p.id === id || p.slug === current.slug);
+  const customEntry: Project = {
+    ...next,
+    id: current.id.startsWith("custom-") ? current.id : `custom-${current.slug}`,
+  };
+
+  if (idx >= 0) {
+    store.custom[idx] = { ...store.custom[idx], ...customEntry, id: store.custom[idx].id };
+  } else {
+    store.custom.push(customEntry);
+  }
+
+  await writeProjectsStore(store);
+  return { ok: true, project: next };
 }

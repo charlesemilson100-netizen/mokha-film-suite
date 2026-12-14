@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   getMergedProjects,
   hideProject,
+  patchProject,
   readProjectsStore,
   upsertProjects,
 } from "@/lib/projects-store";
@@ -107,6 +108,36 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ error: "Unknown mode" }, { status: 400 });
+}
+
+export async function PATCH(request: Request) {
+  const session = await getAdminSession();
+  if (!session.isAdmin) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const body = await request.json();
+  const id = String(body.id || "");
+  if (!id) return NextResponse.json({ error: "id required" }, { status: 400 });
+
+  const patch: Partial<Project> = {};
+  if (typeof body.customThumb === "string") patch.customThumb = body.customThumb;
+  if (typeof body.coverImage === "string") patch.coverImage = body.coverImage;
+  if (typeof body.videoUrl === "string") patch.videoUrl = body.videoUrl;
+  if (typeof body.title === "string") patch.title = body.title;
+  if (typeof body.featured === "boolean") patch.featured = body.featured;
+  if (typeof body.youtubeThumb === "string") patch.youtubeThumb = body.youtubeThumb;
+
+  const result = await patchProject(id, patch);
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: 404 });
+  return NextResponse.json({
+    ok: true,
+    project: result.project,
+    note:
+      process.env.VERCEL === "1"
+        ? "Custom thumbs / direct video URLs saved to this deployment’s file store (ephemeral)."
+        : undefined,
+  });
 }
 
 export async function DELETE(request: Request) {

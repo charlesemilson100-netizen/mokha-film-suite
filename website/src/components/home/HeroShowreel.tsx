@@ -2,9 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { MouseField } from "@/components/home/MouseField";
+import { resolvePlayableUrl } from "@/lib/video-source";
 
 type Props = {
   youtubeId: string;
+  videoUrl?: string;
   poster: string;
   studioName: string;
   personName: string;
@@ -21,6 +24,7 @@ type Props = {
 
 export function HeroShowreel({
   youtubeId,
+  videoUrl,
   poster,
   studioName,
   personName,
@@ -31,6 +35,7 @@ export function HeroShowreel({
 }: Props) {
   const [soundOn, setSoundOn] = useState(false);
   const prefix = `/${locale}`;
+  const direct = resolvePlayableUrl(videoUrl);
 
   const embedSrc = soundOn
     ? `https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&mute=0&controls=1&rel=0&modestbranding=1&playsinline=1`
@@ -39,7 +44,17 @@ export function HeroShowreel({
   return (
     <section className="relative min-h-[92vh] flex items-end overflow-hidden">
       <div className="absolute inset-0">
-        {youtubeId ? (
+        {direct ? (
+          <video
+            className="absolute inset-0 h-full w-full object-cover"
+            src={direct}
+            poster={poster}
+            autoPlay
+            muted={!soundOn}
+            loop
+            playsInline
+          />
+        ) : youtubeId ? (
           <iframe
             key={soundOn ? "sound" : "mute"}
             className="absolute left-1/2 top-1/2 h-[56.25vw] min-h-full w-[177.78vh] min-w-full -translate-x-1/2 -translate-y-1/2 pointer-events-none"
@@ -51,7 +66,8 @@ export function HeroShowreel({
           // eslint-disable-next-line @next/next/no-img-element
           <img src={poster} alt="" className="absolute inset-0 h-full w-full object-cover" />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0c0b0a] via-[#0c0b0a]/75 to-black/20" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0a0e14] via-[#0a0e14]/75 to-black/15" />
+        <MouseField />
       </div>
 
       <div className="relative z-10 mx-auto max-w-7xl px-4 md:px-6 pb-20 pt-32 w-full reveal">
@@ -59,12 +75,12 @@ export function HeroShowreel({
         <h1 className="font-display text-5xl md:text-7xl lg:text-[5.5rem] font-semibold tracking-[-0.04em] max-w-4xl leading-[0.95]">
           {personName}
         </h1>
-        <p className="text-xl md:text-2xl text-warm-white/88 mt-5 whitespace-pre-line max-w-xl font-medium tracking-[-0.02em]">
+        <p className="text-xl md:text-2xl text-warm-white/90 mt-5 whitespace-pre-line max-w-xl font-medium tracking-[-0.02em]">
           {headlineSupporting}
         </p>
         <p className="prose-mr mt-6 max-w-2xl text-base md:text-lg">{description}</p>
         <div className="mt-8 flex flex-wrap gap-3">
-          {youtubeId ? (
+          {(direct || youtubeId) && (
             <button
               type="button"
               onClick={() => setSoundOn(true)}
@@ -73,7 +89,7 @@ export function HeroShowreel({
             >
               {soundOn ? "Playing with sound" : labels.watchWithSound}
             </button>
-          ) : null}
+          )}
           <Link href={`${prefix}/portfolio`} className="btn-ghost">
             {labels.exploreWork}
           </Link>

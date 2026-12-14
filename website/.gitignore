@@ -40,6 +40,10 @@ yarn-error.log*
 # admin credentials (hashed) — never commit
 src/content/admin-auth.json
 
+# local uploads (ephemeral on Vercel too)
+public/uploads/*
+!public/uploads/.gitkeep
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

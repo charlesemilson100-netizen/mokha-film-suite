@@ -11,6 +11,9 @@ export const siteSettings: SiteSettings = {
   location: "Astrakhan, Russia",
   availableWorldwide: true,
   languages: ["en", "ru", "fr", "ht"],
+  logoUrl: "",
+  portraitUrl:
+    "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=900&q=80",
   socials: {
     youtube: "https://www.youtube.com/@mokhafilm/videos",
     instagram: "https://www.instagram.com/realisateuremilson/",
@@ -21,17 +24,17 @@ export const siteSettings: SiteSettings = {
     phone: "",
   },
   theme: {
-    deepBlack: "#0C0B0A",
-    charcoal: "#171513",
-    warmWhite: "#F4F1EC",
-    mocha: "#8B6B5A",
-    champagne: "#C9A87C",
-    softGray: "#9A948C",
-    adminBlue: "#4A9EFF",
-    adminRed: "#E15B4F",
+    deepBlack: "#0A0E14",
+    charcoal: "#121820",
+    warmWhite: "#F4F8FC",
+    mocha: "#5B7C99",
+    champagne: "#6EC8FF",
+    softGray: "#8FA3B8",
+    adminBlue: "#4EB8FF",
+    adminRed: "#FF5C6C",
+    accent: "#6EC8FF",
+    accentSoft: "#A8E0FF",
   },
-  youtubeChannelId: "",
-  youtubePlaylistId: "",
   seo: {
     title: "Mr RE — Charles Emilson | Filmmaker & AI Visual Storyteller",
     description:
@@ -52,8 +55,11 @@ export const siteSettings: SiteSettings = {
     testimonials: false,
     finalCta: true,
   },
-  // Temporary demo showreel — replace with your official showreel ID in admin
   showreelYoutubeId: "f7GFt0RNqNY",
+  showreelVideoUrl: "",
   heroPoster:
     "https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=2400&q=80",
+  youtubeChannelId: "",
+  youtubePlaylistId: "",
+  autoSyncEnabled: true,
 };

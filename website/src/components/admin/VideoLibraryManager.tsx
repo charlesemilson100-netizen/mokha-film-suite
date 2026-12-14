@@ -39,6 +39,9 @@ export function VideoLibraryManager() {
   const [playlist, setPlaylist] = useState("");
   const [channel, setChannel] = useState("");
   const [limit, setLimit] = useState(12);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editVideoUrl, setEditVideoUrl] = useState("");
+  const [editThumb, setEditThumb] = useState("");
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/projects");
@@ -97,6 +100,40 @@ export function VideoLibraryManager() {
         body: JSON.stringify({ id }),
       }),
     );
+  }
+
+  async function saveEdit(id: string) {
+    await run(() =>
+      fetch("/api/admin/projects", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          videoUrl: editVideoUrl,
+          customThumb: editThumb || undefined,
+          coverImage: editThumb || undefined,
+        }),
+      }),
+    );
+    setEditId(null);
+  }
+
+  async function uploadThumb(id: string, file: File | null) {
+    if (!file) return;
+    const body = new FormData();
+    body.append("file", file);
+    body.append("kind", "image");
+    const res = await fetch("/api/admin/media", { method: "POST", body });
+    const data = await res.json();
+    if (!res.ok) {
+      setError(data.error || "Thumb upload failed");
+      return;
+    }
+    setEditThumb(data.url);
+    setStatus(
+      "Custom horizontal thumbnail ready — Save edit. Prefer ~1280×720 (16:9).",
+    );
+    void id;
   }
 
   return (
@@ -331,38 +368,99 @@ export function VideoLibraryManager() {
         </div>
         <div className="divide-y divide-white/5">
           {projects.map((project) => (
-            <div
-              key={project.id}
-              className="px-5 py-3 flex items-center gap-3 justify-between"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={project.coverImage}
-                  alt=""
-                  className="h-12 w-20 object-cover rounded-[10px] border border-border"
-                />
-                <div className="min-w-0">
-                  <p className="font-medium truncate">{project.title}</p>
-                  <p className="text-xs text-soft-gray">
-                    {project.category} · {project.source || "seed"}
-                    {project.youtubeId ? ` · YT ${project.youtubeId}` : ""}
-                    {project.featured ? " · featured" : ""}
-                  </p>
+            <div key={project.id} className="px-5 py-3 space-y-3">
+              <div className="flex items-center gap-3 justify-between">
+                <div className="flex items-center gap-3 min-w-0">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={project.customThumb || project.coverImage}
+                    alt=""
+                    className="h-12 w-20 object-cover rounded-[10px] border border-border"
+                  />
+                  <div className="min-w-0">
+                    <p className="font-medium truncate">{project.title}</p>
+                    <p className="text-xs text-soft-gray">
+                      {project.category} · {project.source || "seed"}
+                      {project.videoUrl ? " · direct play" : ""}
+                      {project.youtubeId ? ` · YT ${project.youtubeId}` : ""}
+                      {project.customThumb ? " · custom thumb" : ""}
+                      {project.featured ? " · featured" : ""}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    className="btn-ghost text-xs py-2 px-3"
+                    onClick={() => {
+                      setEditId(editId === project.id ? null : project.id);
+                      setEditVideoUrl(project.videoUrl || "");
+                      setEditThumb(project.customThumb || "");
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <Link
+                    href={`/en/portfolio/${project.slug}`}
+                    className="btn-ghost text-xs py-2 px-3"
+                  >
+                    View
+                  </Link>
+                  <button
+                    type="button"
+                    className="btn-admin-danger"
+                    onClick={() => removeProject(project.id)}
+                  >
+                    Remove
+                  </button>
                 </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <Link href={`/en/portfolio/${project.slug}`} className="btn-ghost text-xs py-2 px-3">
-                  View
-                </Link>
-                <button
-                  type="button"
-                  className="btn-admin-danger"
-                  onClick={() => removeProject(project.id)}
-                >
-                  Remove
-                </button>
-              </div>
+
+              {editId === project.id ? (
+                <div className="rounded-[12px] border border-border bg-black/30 p-4 space-y-3">
+                  <p className="text-xs text-soft-gray">
+                    Direct video URL avoids YouTube sign-in. Custom thumb can differ from YouTube —
+                    use horizontal 16:9 (~1280×720).
+                  </p>
+                  <label className="block text-sm">
+                    <span className="text-soft-gray">Direct video (mp4 / Yandex / Drive)</span>
+                    <input
+                      value={editVideoUrl}
+                      onChange={(e) => setEditVideoUrl(e.target.value)}
+                      className="mt-1 w-full rounded-[10px] border border-border bg-black/40 px-3 py-2"
+                      placeholder="https://…/film.mp4 or Yandex share link"
+                    />
+                  </label>
+                  <label className="block text-sm">
+                    <span className="text-soft-gray">Custom thumbnail URL</span>
+                    <input
+                      value={editThumb}
+                      onChange={(e) => setEditThumb(e.target.value)}
+                      className="mt-1 w-full rounded-[10px] border border-border bg-black/40 px-3 py-2"
+                      placeholder="https://…/thumb.jpg"
+                    />
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    <label className="btn-ghost text-xs py-2 px-3 cursor-pointer">
+                      Upload thumb
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => uploadThumb(project.id, e.target.files?.[0] || null)}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="btn-admin"
+                      disabled={busy}
+                      onClick={() => saveEdit(project.id)}
+                    >
+                      Save edit
+                    </button>
+                  </div>
+                </div>
+              ) : null}
             </div>
           ))}
         </div>

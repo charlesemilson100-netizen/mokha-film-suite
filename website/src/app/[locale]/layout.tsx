@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { StickyContactBar } from "@/components/layout/StickyContactBar";
+import { ThemeStyle } from "@/components/theme/ThemeStyle";
 import { getSiteSettings } from "@/lib/content";
 import { isLocale } from "@/lib/i18n";
 
@@ -19,6 +20,7 @@ export default async function LocaleLayout({
 
   return (
     <>
+      <ThemeStyle />
       {site.analytics.gaId ? (
         <>
           <script
@@ -32,7 +34,7 @@ export default async function LocaleLayout({
           />
         </>
       ) : null}
-      <SiteHeader locale={raw} />
+      <SiteHeader locale={raw} logoUrl={site.logoUrl} siteName={site.siteName} />
       <main className="min-h-screen pt-16">{children}</main>
       <SiteFooter locale={raw} />
       <StickyContactBar locale={raw} />

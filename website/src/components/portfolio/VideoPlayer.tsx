@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { resolvePlayableUrl } from "@/lib/video-source";
 
 type Aspect = "horizontal" | "vertical" | "square";
 
 type Props = {
   youtubeId?: string;
   vimeoId?: string;
+  videoUrl?: string;
   poster: string;
   title: string;
   aspect?: Aspect;
@@ -28,23 +30,26 @@ const objectFit: Record<Aspect, string> = {
 export function VideoPlayer({
   youtubeId,
   vimeoId,
+  videoUrl,
   poster,
   title,
   aspect = "horizontal",
   className = "",
 }: Props) {
   const [playing, setPlaying] = useState(false);
-  const hasEmbed = Boolean(youtubeId || vimeoId);
+  const direct = useMemo(() => resolvePlayableUrl(videoUrl), [videoUrl]);
+  const mode = direct ? "direct" : vimeoId ? "vimeo" : youtubeId ? "youtube" : "none";
+  const hasPlayback = mode !== "none";
 
   return (
     <div className={`w-full ${className}`}>
       <div
-        className={`relative overflow-hidden rounded-lg bg-black border border-border ${frameClass[aspect]}`}
+        className={`relative overflow-hidden rounded-[14px] bg-black border border-border ${frameClass[aspect]}`}
       >
-        {!playing || !hasEmbed ? (
+        {!playing || !hasPlayback ? (
           <button
             type="button"
-            onClick={() => hasEmbed && setPlaying(true)}
+            onClick={() => hasPlayback && setPlaying(true)}
             className="group absolute inset-0 w-full h-full text-left"
             aria-label={`Play ${title}`}
           >
@@ -56,37 +61,41 @@ export function VideoPlayer({
             />
             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent" />
             <div className="absolute inset-0 flex items-center justify-center">
-              <span className="btn-admin shadow-lg shadow-black/40 group-hover:scale-105 transition-transform">
-                {hasEmbed ? "WATCH" : "PREVIEW"}
+              <span className="btn-primary shadow-lg group-hover:scale-105 transition-transform">
+                {hasPlayback ? "Watch" : "Preview"}
               </span>
             </div>
             <div className="absolute bottom-4 left-4 right-4">
-              <p className="font-display text-lg md:text-2xl tracking-wide uppercase">
+              <p className="font-display text-lg md:text-2xl font-semibold tracking-tight">
                 {title}
               </p>
-              <p className="text-[10px] tracking-[0.18em] uppercase text-soft-gray mt-1">
+              <p className="text-xs text-soft-gray mt-1">
                 {aspect === "vertical"
                   ? "Vertical · 9:16 safe frame"
                   : aspect === "square"
                     ? "Square · 1:1 safe frame"
                     : "Widescreen · 16:9 safe frame"}
+                {mode === "direct" ? " · Direct play (no sign-in)" : ""}
+                {mode === "youtube" ? " · YouTube embed" : ""}
               </p>
-              {!hasEmbed && (
+              {!hasPlayback && (
                 <p className="text-soft-gray text-sm mt-1">
-                  Add a YouTube or Vimeo link in admin to enable playback.
+                  Add a direct video link (mp4 / Yandex / Drive) in admin for sign-in-free playback.
                 </p>
               )}
             </div>
           </button>
-        ) : youtubeId ? (
-          <iframe
-            className="absolute inset-0 h-full w-full"
-            src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
-            title={title}
-            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-            allowFullScreen
+        ) : mode === "direct" && direct ? (
+          <video
+            className="absolute inset-0 h-full w-full bg-black"
+            src={direct}
+            poster={poster}
+            controls
+            autoPlay
+            playsInline
+            preload="metadata"
           />
-        ) : (
+        ) : mode === "vimeo" ? (
           <iframe
             className="absolute inset-0 h-full w-full"
             src={`https://player.vimeo.com/video/${vimeoId}?autoplay=1&playsinline=1`}
@@ -94,8 +103,22 @@ export function VideoPlayer({
             allow="autoplay; fullscreen; picture-in-picture"
             allowFullScreen
           />
+        ) : (
+          <iframe
+            className="absolute inset-0 h-full w-full"
+            src={`https://www.youtube-nocookie.com/embed/${youtubeId}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
+            title={title}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
         )}
       </div>
+      {mode === "youtube" ? (
+        <p className="text-xs text-soft-gray mt-2">
+          Tip: YouTube may ask some viewers to sign in. Upload an mp4 / Yandex Disk / Drive link in
+          admin to play without a Google login.
+        </p>
+      ) : null}
     </div>
   );
 }

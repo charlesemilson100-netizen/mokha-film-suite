@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { VideoPlayer } from "@/components/portfolio/VideoPlayer";
+import { ProjectEngagement } from "@/components/portfolio/ProjectEngagement";
 import { getHireServiceForCategory, getProjects } from "@/lib/content";
 import { getProjectBySlugAsync, getSimilarProjectsAsync } from "@/lib/content-server";
 import { isLocale, t } from "@/lib/i18n";
+import { displayThumb } from "@/lib/video-source";
 
 export function generateStaticParams() {
   return getProjects().flatMap((project) =>
@@ -67,12 +69,15 @@ export default async function ProjectPage({
         <VideoPlayer
           youtubeId={project.youtubeId}
           vimeoId={project.vimeoId}
-          poster={project.coverImage}
+          videoUrl={project.videoUrl}
+          poster={displayThumb(project)}
           title={project.title}
           aspect={project.aspect}
         />
         <p className="text-xs text-soft-gray mt-2">{t(raw, "placeholder_note")}</p>
       </div>
+
+      <ProjectEngagement projectId={project.id} />
 
       <div className="mt-12 grid md:grid-cols-12 gap-10">
         <div className="md:col-span-7 space-y-8 prose-mr">

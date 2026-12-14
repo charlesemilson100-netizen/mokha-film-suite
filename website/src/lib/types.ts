@@ -26,9 +26,19 @@ export type Project = {
   status: ProjectStatus;
   featured: boolean;
   sortOrder: number;
+  /** Display thumbnail (custom override wins over YouTube). */
   coverImage: string;
+  /** Original YouTube thumbnail URL when synced. */
+  youtubeThumb?: string;
+  /** Admin-uploaded or pasted custom thumbnail (horizontal 16:9 preferred). */
+  customThumb?: string;
   youtubeId?: string;
   vimeoId?: string;
+  /**
+   * Direct playable URL (mp4/webm) or Yandex/Drive public file link.
+   * Preferred over YouTube so visitors never hit a sign-in wall.
+   */
+  videoUrl?: string;
   aspect: "horizontal" | "vertical" | "square";
   synopsis: string;
   description: string;
@@ -96,6 +106,20 @@ export type Inquiry = {
   replyEta: string;
 };
 
+export type VideoComment = {
+  id: string;
+  projectId: string;
+  name: string;
+  message: string;
+  createdAt: string;
+};
+
+export type EngagementStore = {
+  likes: Record<string, number>;
+  likedBy: Record<string, string[]>;
+  comments: VideoComment[];
+};
+
 export type SiteSettings = {
   siteName: string;
   personName: string;
@@ -106,6 +130,8 @@ export type SiteSettings = {
   location: string;
   availableWorldwide: boolean;
   languages: Locale[];
+  logoUrl: string;
+  portraitUrl: string;
   socials: {
     youtube: string;
     instagram: string;
@@ -124,6 +150,8 @@ export type SiteSettings = {
     softGray: string;
     adminBlue: string;
     adminRed: string;
+    accent: string;
+    accentSoft: string;
   };
   seo: {
     title: string;
@@ -145,7 +173,10 @@ export type SiteSettings = {
     finalCta: boolean;
   };
   showreelYoutubeId: string;
+  /** Direct mp4/webm for hero (preferred — no YouTube login). */
+  showreelVideoUrl: string;
   heroPoster: string;
   youtubeChannelId?: string;
   youtubePlaylistId?: string;
+  autoSyncEnabled?: boolean;
 };

@@ -102,6 +102,7 @@ export async function projectFromVideoUrl(
     featured: Boolean(opts.featured),
     sortOrder: opts.sortOrder ?? 100,
     coverImage,
+    youtubeThumb: youtubeId ? youtubeThumb(youtubeId) : undefined,
     youtubeId: youtubeId || undefined,
     vimeoId: vimeoId || undefined,
     aspect: "horizontal",
