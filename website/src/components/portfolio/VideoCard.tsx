@@ -50,14 +50,16 @@ export function VideoCard({ project, href, compact = false, watchLabel = "Play" 
         </span>
       </div>
 
-      <div className={compact ? "pt-2 px-0.5" : "p-3 sm:p-4"}>
+      <div className={compact ? "pt-2 px-0.5 min-h-[3.35rem]" : "p-3 sm:p-4"}>
         <p className="text-[10px] sm:text-xs font-medium text-champagne line-clamp-1">
           {project.category.replace(/-/g, " ")}
           {project.featured ? " · featured" : ""}
         </p>
         <h2
           className={`font-display font-semibold tracking-tight mt-0.5 text-warm-white ${
-            compact ? "text-[13px] leading-snug line-clamp-2" : "text-base sm:text-lg line-clamp-2"
+            compact
+              ? "text-[13px] leading-snug line-clamp-2 min-h-[2.1em]"
+              : "text-base sm:text-lg line-clamp-2"
           }`}
         >
           {project.title}

@@ -18,7 +18,7 @@ export function StickyContactBar({ locale }: { locale: Locale }) {
 
   return (
     <div className="fixed bottom-0 inset-x-0 z-40 md:hidden pointer-events-none safe-bottom">
-      <div className="pointer-events-auto mx-2.5 mb-2.5 rounded-2xl border border-border bg-charcoal/92 backdrop-blur-xl shadow-2xl shadow-black/50">
+      <div className="pointer-events-auto mx-2.5 mb-2.5 rounded-2xl border border-border bg-[#0a121c]/96 backdrop-blur-xl shadow-2xl shadow-black/50">
         <div className="flex items-stretch justify-between gap-0.5 p-1">
           {items.map((item) =>
             item.external ? (

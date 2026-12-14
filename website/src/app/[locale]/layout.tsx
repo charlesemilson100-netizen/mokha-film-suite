@@ -35,7 +35,7 @@ export default async function LocaleLayout({
         </>
       ) : null}
       <SiteHeader locale={raw} logoUrl={site.logoUrl} siteName={site.siteName} />
-      <main className="min-h-screen pt-16">{children}</main>
+      <main className="min-h-screen pt-[4.25rem]">{children}</main>
       <SiteFooter locale={raw} />
       <StickyContactBar locale={raw} />
     </>
