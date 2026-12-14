@@ -1,6 +1,7 @@
+import "server-only";
+
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
-import { promises as fs } from "fs";
-import path from "path";
+import { durableBackend, readDurableJson, writeDurableJson } from "@/lib/durable-json";
 
 export type AdminAuthRecord = {
   username: string;
@@ -11,7 +12,7 @@ export type AdminAuthRecord = {
   credentialVersion: number;
 };
 
-const authPath = path.join(process.cwd(), "src/content/admin-auth.json");
+const STORE_NAME = "admin-auth.json";
 
 function hashPassword(password: string, salt?: Buffer): string {
   const realSalt = salt || randomBytes(16);
@@ -29,23 +30,15 @@ function verifyPassword(password: string, stored: string): boolean {
   return timingSafeEqual(expected, actual);
 }
 
-async function readAuthFile(): Promise<AdminAuthRecord | null> {
-  try {
-    const raw = await fs.readFile(authPath, "utf8");
-    return JSON.parse(raw) as AdminAuthRecord;
-  } catch {
-    return null;
-  }
-}
-
-async function writeAuthFile(record: AdminAuthRecord): Promise<void> {
-  await fs.writeFile(authPath, JSON.stringify(record, null, 2));
+async function readAuthRecord(): Promise<AdminAuthRecord | null> {
+  const data = await readDurableJson<AdminAuthRecord | null>(STORE_NAME, null);
+  if (data?.username && data?.passwordHash) return data;
+  return null;
 }
 
 function envFallback(): AdminAuthRecord {
   const username = process.env.ADMIN_USERNAME || "charles";
   const password = process.env.ADMIN_PASSWORD || "mokhafilm";
-  // Deterministic hash from env so verify works without a file
   const salt = createHash("sha256").update(`mr-re-salt:${username}`).digest().subarray(0, 16);
   return {
     username,
@@ -56,8 +49,8 @@ function envFallback(): AdminAuthRecord {
 }
 
 export async function getAdminAuth(): Promise<AdminAuthRecord> {
-  const fromFile = await readAuthFile();
-  if (fromFile?.username && fromFile?.passwordHash) return fromFile;
+  const fromStore = await readAuthRecord();
+  if (fromStore) return fromStore;
   return envFallback();
 }
 
@@ -109,12 +102,14 @@ export async function updateAdminCredentials(input: {
   };
 
   try {
-    await writeAuthFile(next);
-  } catch {
+    await writeDurableJson(STORE_NAME, next);
+  } catch (error) {
     return {
       ok: false,
       error:
-        "Could not save credentials in this environment. On Vercel, set ADMIN_USERNAME / ADMIN_PASSWORD in Project Settings, or ensure the filesystem is writable.",
+        error instanceof Error
+          ? error.message
+          : "Could not save credentials. Ensure BLOB_READ_WRITE_TOKEN is set on Vercel.",
     };
   }
 
@@ -122,14 +117,14 @@ export async function updateAdminCredentials(input: {
 }
 
 export async function getAuthStatus() {
-  const fromFile = await readAuthFile();
-  const auth = fromFile || envFallback();
+  const fromStore = await readAuthRecord();
+  const auth = fromStore || envFallback();
   return {
     username: auth.username,
-    source: fromFile ? ("file" as const) : ("env" as const),
+    source: fromStore ? ("file" as const) : ("env" as const),
     updatedAt: auth.updatedAt,
     credentialVersion: auth.credentialVersion || 1,
-    usingDefaultEnvPassword:
-      !fromFile && !process.env.ADMIN_PASSWORD,
+    usingDefaultEnvPassword: !fromStore && !process.env.ADMIN_PASSWORD,
+    backend: durableBackend(),
   };
 }

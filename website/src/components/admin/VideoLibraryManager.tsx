@@ -26,6 +26,7 @@ export function VideoLibraryManager() {
     hiddenCount: number;
     updatedAt: string | null;
     vercelEphemeral: boolean;
+    backend?: "blob" | "filesystem";
   } | null>(null);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -138,14 +139,14 @@ export function VideoLibraryManager() {
 
   return (
     <div className="space-y-6">
-      {meta?.vercelEphemeral ? (
+      {meta?.backend === "blob" ? (
         <p className="text-sm text-champagne/90 border border-border rounded-[14px] p-4 bg-champagne/5">
-          This deployment is on Vercel — showcase edits are saved to the server filesystem and
-          may reset on redeploy. For a permanent catalog, use{" "}
-          <Link href="/studio" className="underline">
-            Sanity Studio
-          </Link>{" "}
-          or commit <code className="text-admin-blue">projects.store.json</code> after local edits.
+          Storage: Vercel Blob (durable). Auto-sync and edits persist across redeploys.
+        </p>
+      ) : meta?.vercelEphemeral ? (
+        <p className="text-sm text-admin-red border border-admin-red/40 rounded-[14px] p-4">
+          Storage is still filesystem-only on this deployment. Set{" "}
+          <code>BLOB_READ_WRITE_TOKEN</code> and redeploy so auto-sync can write.
         </p>
       ) : null}
 

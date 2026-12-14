@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getSiteSettings } from "@/lib/content";
+import { getSiteSettingsAsync } from "@/lib/content-server";
 import { isLocale } from "@/lib/i18n";
 
 export default async function AboutPage({
@@ -9,7 +9,7 @@ export default async function AboutPage({
 }) {
   const { locale: raw } = await params;
   if (!isLocale(raw)) notFound();
-  const site = getSiteSettings();
+  const site = await getSiteSettingsAsync();
 
   return (
     <div className="mx-auto max-w-7xl px-4 md:px-6 py-16 pb-28 md:pb-16">

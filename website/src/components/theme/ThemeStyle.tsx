@@ -1,8 +1,8 @@
-import { getSiteSettings } from "@/lib/content";
+import { getSiteSettingsAsync } from "@/lib/content-server";
 
 /** Inject admin-customizable brand CSS variables on every public page. */
-export function ThemeStyle() {
-  const site = getSiteSettings();
+export async function ThemeStyle() {
+  const site = await getSiteSettingsAsync();
   const t = site.theme;
   const css = `
 :root{

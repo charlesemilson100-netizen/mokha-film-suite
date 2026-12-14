@@ -3,7 +3,7 @@ import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { StickyContactBar } from "@/components/layout/StickyContactBar";
 import { ThemeStyle } from "@/components/theme/ThemeStyle";
-import { getSiteSettings } from "@/lib/content";
+import { getSiteSettingsAsync } from "@/lib/content-server";
 import { isLocale } from "@/lib/i18n";
 
 export default async function LocaleLayout({
@@ -16,7 +16,7 @@ export default async function LocaleLayout({
   const { locale: raw } = await params;
   if (!isLocale(raw)) notFound();
 
-  const site = getSiteSettings();
+  const site = await getSiteSettingsAsync();
 
   return (
     <>

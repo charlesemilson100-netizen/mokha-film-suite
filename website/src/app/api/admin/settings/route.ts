@@ -1,13 +1,18 @@
-import { promises as fs } from "fs";
-import path from "path";
 import { NextResponse } from "next/server";
 import { getSiteSettings } from "@/lib/content";
+import { durableBackend, readDurableJson, writeDurableJson } from "@/lib/durable-json";
 import { getAdminSession } from "@/lib/session";
 
-const overridePath = path.join(process.cwd(), "src/content/settings.override.json");
+const STORE_NAME = "settings.override.json";
 
 export async function GET() {
-  return NextResponse.json(getSiteSettings());
+  const override = await readDurableJson<Record<string, unknown>>(STORE_NAME, {});
+  // Merge for response convenience
+  return NextResponse.json({
+    ...getSiteSettings(),
+    ...override,
+    _backend: durableBackend(),
+  });
 }
 
 export async function PUT(request: Request) {
@@ -17,6 +22,9 @@ export async function PUT(request: Request) {
   }
 
   const body = await request.json();
-  await fs.writeFile(overridePath, JSON.stringify(body, null, 2));
-  return NextResponse.json({ ok: true });
+  await writeDurableJson(STORE_NAME, body);
+  return NextResponse.json({
+    ok: true,
+    backend: durableBackend(),
+  });
 }

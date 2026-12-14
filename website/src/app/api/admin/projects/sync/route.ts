@@ -72,10 +72,7 @@ export async function POST(request: Request) {
       imported: result.added,
       skipped: result.skipped,
       source: playlistId ? `playlist:${playlistId}` : `channel:${channelId}`,
-      note:
-        process.env.VERCEL === "1"
-          ? "Synced into this deployment’s file store (ephemeral). For lasting sync, connect Sanity or commit the store file."
-          : undefined,
+      backend: result.backend,
     });
   } catch (error) {
     return NextResponse.json(

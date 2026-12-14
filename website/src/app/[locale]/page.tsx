@@ -5,10 +5,9 @@ import { BeforeAfterSlider } from "@/components/ui/BeforeAfterSlider";
 import {
   getBeforeAfter,
   getServices,
-  getSiteSettings,
   getTestimonials,
 } from "@/lib/content";
-import { getFeaturedProjectsAsync } from "@/lib/content-server";
+import { getFeaturedProjectsAsync, getSiteSettingsAsync } from "@/lib/content-server";
 import { isLocale, t } from "@/lib/i18n";
 
 export default async function HomePage({
@@ -19,7 +18,7 @@ export default async function HomePage({
   const { locale: raw } = await params;
   if (!isLocale(raw)) notFound();
   const locale = raw;
-  const site = getSiteSettings();
+  const site = await getSiteSettingsAsync();
   const featured = await getFeaturedProjectsAsync();
   const services = getServices().slice(0, 6);
   const pairs = getBeforeAfter().slice(0, 1);

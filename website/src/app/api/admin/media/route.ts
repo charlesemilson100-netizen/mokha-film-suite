@@ -1,9 +1,6 @@
-import { promises as fs } from "fs";
-import path from "path";
 import { NextResponse } from "next/server";
+import { durableBackend, putDurableFile } from "@/lib/durable-json";
 import { getAdminSession } from "@/lib/session";
-
-const uploadDir = path.join(process.cwd(), "public", "uploads");
 
 export async function POST(request: Request) {
   const session = await getAdminSession();
@@ -27,19 +24,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Max 6MB upload" }, { status: 400 });
   }
 
-  await fs.mkdir(uploadDir, { recursive: true });
-  const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
-  const filename = `${Date.now()}-${safe}`;
-  const buffer = Buffer.from(await file.arrayBuffer());
-  await fs.writeFile(path.join(uploadDir, filename), buffer);
+  const uploaded = await putDurableFile(file.name, await file.arrayBuffer(), file.type || "image/jpeg");
 
-  const url = `/uploads/${filename}`;
   return NextResponse.json({
     ok: true,
-    url,
-    note:
-      process.env.VERCEL === "1"
-        ? "Uploads on Vercel are ephemeral. Prefer hosting images on your CDN / Sanity / Drive public URL for permanence."
-        : undefined,
+    url: uploaded.url,
+    backend: durableBackend(),
   });
 }

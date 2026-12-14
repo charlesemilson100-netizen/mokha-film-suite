@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { durableBackend } from "@/lib/durable-json";
 import {
   getMergedProjects,
   hideProject,
@@ -17,13 +18,15 @@ export async function GET() {
   }
 
   const [projects, store] = await Promise.all([getMergedProjects(), readProjectsStore()]);
+  const backend = durableBackend();
   return NextResponse.json({
     projects,
     storeMeta: {
       customCount: store.custom.length,
       hiddenCount: store.hiddenIds.length,
       updatedAt: store.updatedAt,
-      vercelEphemeral: process.env.VERCEL === "1",
+      backend,
+      vercelEphemeral: process.env.VERCEL === "1" && backend !== "blob",
     },
   });
 }
@@ -66,10 +69,7 @@ export async function POST(request: Request) {
       added: result.added,
       skipped: result.skipped,
       project: built.project,
-      note:
-        process.env.VERCEL === "1"
-          ? "On Vercel, file storage is ephemeral. For lasting catalog, use Sanity Studio or redeploy after committing projects.store.json."
-          : undefined,
+      backend: result.backend,
     });
   }
 
@@ -100,10 +100,7 @@ export async function POST(request: Request) {
       added: result.added,
       skipped: result.skipped,
       errors,
-      note:
-        process.env.VERCEL === "1"
-          ? "On Vercel, file storage is ephemeral. Prefer Sanity Studio for production permanence."
-          : undefined,
+      backend: result.backend,
     });
   }
 

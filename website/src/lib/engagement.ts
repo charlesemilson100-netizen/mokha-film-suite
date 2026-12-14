@@ -1,26 +1,23 @@
-import { promises as fs } from "fs";
-import path from "path";
+import "server-only";
+
 import { randomUUID } from "crypto";
+import { readDurableJson, writeDurableJson } from "@/lib/durable-json";
 import type { EngagementStore, VideoComment } from "@/lib/types";
 
-const storePath = path.join(process.cwd(), "src/content/engagement.json");
+const STORE_NAME = "engagement.json";
+const empty: EngagementStore = { likes: {}, likedBy: {}, comments: [] };
 
 async function readStore(): Promise<EngagementStore> {
-  try {
-    const raw = await fs.readFile(storePath, "utf8");
-    const data = JSON.parse(raw) as EngagementStore;
-    return {
-      likes: data.likes || {},
-      likedBy: data.likedBy || {},
-      comments: Array.isArray(data.comments) ? data.comments : [],
-    };
-  } catch {
-    return { likes: {}, likedBy: {}, comments: [] };
-  }
+  const data = await readDurableJson<EngagementStore>(STORE_NAME, empty);
+  return {
+    likes: data.likes || {},
+    likedBy: data.likedBy || {},
+    comments: Array.isArray(data.comments) ? data.comments : [],
+  };
 }
 
 async function writeStore(store: EngagementStore) {
-  await fs.writeFile(storePath, JSON.stringify(store, null, 2) + "\n", "utf8");
+  await writeDurableJson(STORE_NAME, store);
   return store;
 }
 

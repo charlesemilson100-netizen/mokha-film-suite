@@ -1,7 +1,46 @@
 import "server-only";
 
+import { siteSettings } from "@/content/site";
+import settingsOverrideSeed from "@/content/settings.override.json";
+import { readDurableJson } from "@/lib/durable-json";
 import { mergeProjects, readProjectsStore } from "@/lib/projects-store";
-import type { Project } from "@/lib/types";
+import type { Project, SiteSettings } from "@/lib/types";
+
+function deepMerge<T extends Record<string, unknown>>(
+  base: T,
+  override: Record<string, unknown>,
+): T {
+  const out: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(override)) {
+    if (
+      value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      typeof out[key] === "object" &&
+      out[key] &&
+      !Array.isArray(out[key])
+    ) {
+      out[key] = deepMerge(
+        out[key] as Record<string, unknown>,
+        value as Record<string, unknown>,
+      );
+    } else if (value !== undefined) {
+      out[key] = value;
+    }
+  }
+  return out as T;
+}
+
+export async function getSiteSettingsAsync(): Promise<SiteSettings> {
+  const durable = await readDurableJson<Record<string, unknown>>("settings.override.json", {});
+  return deepMerge(
+    deepMerge(
+      siteSettings as unknown as Record<string, unknown>,
+      settingsOverrideSeed as Record<string, unknown>,
+    ),
+    durable,
+  ) as unknown as SiteSettings;
+}
 
 export async function getProjectsAsync(): Promise<Project[]> {
   const store = await readProjectsStore();

@@ -1,6 +1,7 @@
-import { promises as fs } from "fs";
-import path from "path";
+import "server-only";
+
 import { projects as seedProjects } from "@/content/projects";
+import { durableBackend, readDurableJson, writeDurableJson } from "@/lib/durable-json";
 import type { Project } from "@/lib/types";
 
 export type ProjectsStore = {
@@ -9,20 +10,16 @@ export type ProjectsStore = {
   updatedAt: string | null;
 };
 
-const storePath = path.join(process.cwd(), "src/content/projects.store.json");
+const STORE_NAME = "projects.store.json";
+const emptyStore: ProjectsStore = { custom: [], hiddenIds: [], updatedAt: null };
 
 export async function readProjectsStore(): Promise<ProjectsStore> {
-  try {
-    const raw = await fs.readFile(storePath, "utf8");
-    const data = JSON.parse(raw) as ProjectsStore;
-    return {
-      custom: Array.isArray(data.custom) ? data.custom : [],
-      hiddenIds: Array.isArray(data.hiddenIds) ? data.hiddenIds : [],
-      updatedAt: data.updatedAt || null,
-    };
-  } catch {
-    return { custom: [], hiddenIds: [], updatedAt: null };
-  }
+  const data = await readDurableJson<ProjectsStore>(STORE_NAME, emptyStore);
+  return {
+    custom: Array.isArray(data.custom) ? data.custom : [],
+    hiddenIds: Array.isArray(data.hiddenIds) ? data.hiddenIds : [],
+    updatedAt: data.updatedAt || null,
+  };
 }
 
 export async function writeProjectsStore(store: ProjectsStore): Promise<ProjectsStore> {
@@ -31,7 +28,7 @@ export async function writeProjectsStore(store: ProjectsStore): Promise<Projects
     hiddenIds: store.hiddenIds,
     updatedAt: new Date().toISOString(),
   };
-  await fs.writeFile(storePath, JSON.stringify(next, null, 2) + "\n", "utf8");
+  await writeDurableJson(STORE_NAME, next);
   return next;
 }
 
@@ -79,7 +76,7 @@ export async function getMergedProjects(): Promise<Project[]> {
 export async function upsertProjects(
   incoming: Project[],
   opts: { replaceDuplicates?: boolean } = {},
-): Promise<{ store: ProjectsStore; added: number; skipped: number }> {
+): Promise<{ store: ProjectsStore; added: number; skipped: number; backend: string }> {
   const store = await readProjectsStore();
   const existingVideoKeys = new Set(
     [...seedProjects, ...store.custom]
@@ -118,7 +115,7 @@ export async function upsertProjects(
     ...store,
     custom: nextCustom,
   });
-  return { store: next, added, skipped };
+  return { store: next, added, skipped, backend: durableBackend() };
 }
 
 export async function hideProject(id: string): Promise<ProjectsStore> {
@@ -146,7 +143,6 @@ export async function restoreProject(id: string): Promise<ProjectsStore> {
   });
 }
 
-/** Patch fields on a custom project, or create an override entry for a seed project. */
 export async function patchProject(
   id: string,
   patch: Partial<Project>,
