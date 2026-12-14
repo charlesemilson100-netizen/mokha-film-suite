@@ -1,5 +1,6 @@
 import { beforeAfter } from "@/content/before-after";
 import { projects } from "@/content/projects";
+import settingsOverride from "@/content/settings.override.json";
 import { services } from "@/content/services";
 import { siteSettings } from "@/content/site";
 import type {
@@ -15,7 +16,7 @@ export const portfolioCategories: {
   id: ProjectCategory | "all";
   label: string;
 }[] = [
-  { id: "all", label: "All" },
+  { id: "all", label: "All Projects" },
   { id: "films", label: "Films" },
   { id: "commercials", label: "Commercials" },
   { id: "music-videos", label: "Music Videos" },
@@ -27,8 +28,36 @@ export const portfolioCategories: {
   { id: "behind-the-scenes", label: "Behind the Scenes" },
 ];
 
+function deepMerge<T extends Record<string, unknown>>(
+  base: T,
+  override: Record<string, unknown>,
+): T {
+  const out: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(override)) {
+    if (
+      value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      typeof out[key] === "object" &&
+      out[key] &&
+      !Array.isArray(out[key])
+    ) {
+      out[key] = deepMerge(
+        out[key] as Record<string, unknown>,
+        value as Record<string, unknown>,
+      );
+    } else if (value !== undefined) {
+      out[key] = value;
+    }
+  }
+  return out as T;
+}
+
 export function getSiteSettings(): SiteSettings {
-  return siteSettings;
+  return deepMerge(
+    siteSettings as unknown as Record<string, unknown>,
+    settingsOverride as Record<string, unknown>,
+  ) as unknown as SiteSettings;
 }
 
 export function getProjects(): Project[] {
@@ -41,6 +70,11 @@ export function getProjectBySlug(slug: string): Project | undefined {
 
 export function getFeaturedProjects(): Project[] {
   return getProjects().filter((project) => project.featured);
+}
+
+export function getProjectsByCategory(category: ProjectCategory | "all"): Project[] {
+  if (category === "all") return getProjects();
+  return getProjects().filter((p) => p.category === category);
 }
 
 export function getServices(): Service[] {

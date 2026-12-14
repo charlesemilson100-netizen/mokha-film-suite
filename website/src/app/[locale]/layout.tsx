@@ -1,0 +1,39 @@
+import { notFound } from "next/navigation";
+import { SiteFooter } from "@/components/layout/SiteFooter";
+import { SiteHeader } from "@/components/layout/SiteHeader";
+import { getSiteSettings } from "@/lib/content";
+import { isLocale } from "@/lib/i18n";
+
+export default async function LocaleLayout({
+  children,
+  params,
+}: {
+  children: React.ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const { locale: raw } = await params;
+  if (!isLocale(raw)) notFound();
+
+  const site = getSiteSettings();
+
+  return (
+    <>
+      {site.analytics.gaId ? (
+        <>
+          <script
+            async
+            src={`https://www.googletagmanager.com/gtag/js?id=${site.analytics.gaId}`}
+          />
+          <script
+            dangerouslySetInnerHTML={{
+              __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${site.analytics.gaId}');`,
+            }}
+          />
+        </>
+      ) : null}
+      <SiteHeader locale={raw} />
+      <main className="min-h-screen pt-16">{children}</main>
+      <SiteFooter locale={raw} />
+    </>
+  );
+}

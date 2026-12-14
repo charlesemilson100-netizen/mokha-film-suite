@@ -1,0 +1,144 @@
+@import "tailwindcss";
+
+:root {
+  --deep-black: #080808;
+  --charcoal: #121212;
+  --warm-white: #f5f3ef;
+  --mocha: #795548;
+  --champagne: #c6a77d;
+  --soft-gray: #969696;
+  --admin-blue: #1e90ff;
+  --admin-red: #e53935;
+  --rail: #1a1a1a;
+  --border: #2a2a2a;
+}
+
+@theme inline {
+  --color-deep-black: var(--deep-black);
+  --color-charcoal: var(--charcoal);
+  --color-warm-white: var(--warm-white);
+  --color-mocha: var(--mocha);
+  --color-champagne: var(--champagne);
+  --color-soft-gray: var(--soft-gray);
+  --color-admin-blue: var(--admin-blue);
+  --color-admin-red: var(--admin-red);
+  --color-rail: var(--rail);
+  --color-border: var(--border);
+  --font-display: var(--font-space-grotesk);
+  --font-sans: var(--font-manrope);
+  --font-serif: var(--font-instrument-serif);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+body {
+  background: var(--deep-black);
+  color: var(--warm-white);
+  font-family: var(--font-manrope), system-ui, sans-serif;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--champagne) 40%, transparent);
+  color: var(--warm-white);
+}
+
+.film-grain {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  opacity: 0.04;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.glass-nav {
+  background: color-mix(in srgb, var(--charcoal) 72%, transparent);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--border);
+}
+
+.section-rail {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(90deg, #141414, #101010);
+}
+
+.admin-shell {
+  background: #0b0b0b;
+  color: #eee;
+}
+
+.admin-panel {
+  background: linear-gradient(180deg, #161616, #121212);
+  border: 1px solid #2c2c2c;
+}
+
+.btn-primary {
+  background: var(--champagne);
+  color: #111;
+  font-weight: 600;
+  padding: 0.75rem 1.25rem;
+  border-radius: 999px;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.btn-primary:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--champagne) 85%, white);
+}
+
+.btn-ghost {
+  border: 1px solid var(--border);
+  color: var(--warm-white);
+  padding: 0.75rem 1.25rem;
+  border-radius: 999px;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.btn-ghost:hover {
+  border-color: var(--champagne);
+  background: color-mix(in srgb, var(--champagne) 10%, transparent);
+}
+
+.btn-admin {
+  background: var(--admin-blue);
+  color: white;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 4px;
+}
+
+.btn-admin-danger {
+  background: var(--admin-red);
+  color: white;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 4px;
+}
+
+.prose-mr {
+  color: color-mix(in srgb, var(--warm-white) 82%, var(--soft-gray));
+  line-height: 1.7;
+}
